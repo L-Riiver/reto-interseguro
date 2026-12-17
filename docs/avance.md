@@ -13,7 +13,15 @@ Fase 3: cliente Go hacia Node (timeout, 502 y 504, `X-Request-Id`) para que `/ap
 
 ## Bloqueos
 
+- Gemini CLI 0.42 está instalado pero sin sesión. Para usarlo en subagentes: abrir una terminal, correr `gemini` una vez y elegir "Login with Google". Mientras tanto los subagentes son de Claude.
+
 - Confirmar en Render que matrix-api tiene `STATISTICS_API_URL=https://statistics-api-782p.onrender.com` (se comprueba en la fase 3, cuando Go llame a Node).
+
+## Revisión de la fase 1 (17/12)
+
+Ya correcto: Givens para cualquier forma (Q de m x m, R de m x n), ceros exactos bajo la diagonal, `math.Hypot` en cada rotación, signos de R normalizados, Qᵀ acumulada por filas; algoritmo, validación, rotación y HTTP en paquetes separados; contratos de la especificación intactos.
+Ajustado: normas sin desbordes y 422 si el resultado no es finito (D9); `includeSteps` explícito hasta 10x10; `-0` fuera de la salida; mensaje en español para campos desconocidos.
+Riesgo anotado para la fase de pruebas: en statistics-api, sumar muchos valores cercanos a 1e308 da `Infinity` y Express lo serializa como `null`; conviene responder 422 en ese caso.
 
 ## Fases
 
@@ -65,3 +73,4 @@ Una línea por sesión: fecha, PC o agente, qué se hizo, qué quedó pendiente.
 - 17/12 16:10, Claude Code: repos privados creados y subidos; commits con correo noreply de GitHub.
 - 17/12 16:20, Claude Code: ambos servicios desplegados en Render y respondiendo `/health`.
 - 17/12 16:45, Claude Code + subagente sonnet: fases 1 (Go) y 2 (Node) implementadas sin pruebas; prueba de humo con compose correcta (QR del ejemplo clásico da R = [[14, 21], [0, 175]]).
+- 17/12 17:05, Claude Code: revisión de la fase 1 con los criterios de Patrick; ajustes D9 aplicados, build y vet limpios, sin pruebas nuevas.
