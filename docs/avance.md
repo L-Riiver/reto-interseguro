@@ -9,7 +9,7 @@ Estado vivo del proyecto. Todo agente lo lee al empezar y lo actualiza al termin
 
 ## Siguiente paso
 
-Fase 1: implementar QR por Givens en `services/matrix-api/internal/qr` con sus pruebas (ver especificación 2.1 y 5).
+Fase 3: cliente Go hacia Node (timeout, 502 y 504, `X-Request-Id`) para que `/api/v1/matrices/qr` y `/rotate` devuelvan `statistics`; luego JWT. Las pruebas van después, en la fase de pruebas, con el módulo completo.
 
 ## Bloqueos
 
@@ -26,22 +26,27 @@ Fase 1: implementar QR por Givens en `services/matrix-api/internal/qr` con sus p
 - [x] Repo privado en GitHub: https://github.com/L-Riiver/reto-interseguro (notas en `L-Riiver/reto-interseguro-notas`, privado)
 - [x] Primer despliegue en Render: matrix-api https://matrix-api-l128.onrender.com y statistics-api https://statistics-api-782p.onrender.com (`/health` 200)
 
-### Fase 1. Núcleo Go (P0)
-- [ ] `internal/matrix`: tipo Matrix, parseo de `{"matrix": ...}` y de array desnudo, validación
-- [ ] `internal/qr`: Givens para cualquier forma, signos de R, `checks`, pruebas de propiedades, oráculo gonum
-- [ ] `internal/rotation`: 90, 180 y 270 grados
-- [ ] Errores RFC 9457
+### Fase 1. Núcleo Go (P0, hecha sin pruebas)
+- [x] `internal/matrix`: matriz plana por filas, parseo de `{"matrix": ...}` y de array desnudo, validación (vacía, dentada, null, tamaño)
+- [x] `internal/qr`: Givens para cualquier forma, signos de R, modo reducido, pasos (hasta 10x10), `checks`
+- [x] `internal/rotation`: 90, 180 y 270 grados
+- [x] `POST /api/v1/matrices/qr` y `POST /api/v1/matrices/rotate`, errores RFC 9457 (400, 404, 413, 415, 422, 500)
 
-### Fase 2. Núcleo Node (P0)
-- [ ] `computeStatistics`: global y por matriz en una pasada, Kahan-Neumaier
-- [ ] `isDiagonal` con tolerancia relativa
-- [ ] `POST /api/v1/statistics` con validación zod y errores RFC 9457
+### Fase 2. Núcleo Node (P0, hecha sin pruebas)
+- [x] `computeStatistics`: global y por matriz en una pasada, Kahan-Neumaier
+- [x] `isDiagonal` con tolerancia relativa, calculada en la misma pasada
+- [x] `POST /api/v1/statistics` con validación zod y errores RFC 9457 (400, 404, 413, 422, 500)
 
 ### Fase 3. Integración y seguridad (P0)
 - [ ] Cliente Go hacia Node con timeout, 502 y 504, `X-Request-Id`
 - [ ] JWT RS256: `scripts/generate-keys`, `POST /api/v1/auth/token`, middleware en ambos, token de servicio
-- [ ] Pruebas de integración en ambos servicios
 - [ ] helmet, rate limit, CORS por `ALLOWED_ORIGINS`
+
+### Fase de pruebas (P0, con el módulo completo y prompts precisos)
+- [ ] Go: tabla de casos de Givens (1x1, 1xn, mx1, cuadrada, alta, ancha, cero, rango deficiente, valores 1e150, ya triangular), propiedades Q·R ≈ A, QᵀQ ≈ I, R triangular con ceros exactos, diagonal de R ≥ 0, oráculo gonum
+- [ ] Go: rotación (2x3 → 3x2, cuatro giros de 90 = original), parseo y validación, handlers con `app.Test`
+- [ ] Node: estadísticas (negativos, un elemento, varias matrices, precisión de la suma, diagonal en cuadradas, rectangulares, cero y ruido 1e-17), rutas con supertest
+- [ ] Integración Go → Node con `httptest.Server` (ok, 500, timeout) y JWT
 
 ### Fase 4. Entrega (P0)
 - [ ] Despliegue final en Render con secretos cargados
@@ -59,3 +64,4 @@ Una línea por sesión: fecha, PC o agente, qué se hizo, qué quedó pendiente.
 - 17/12 15:50, Claude Code (PC del trabajo): fase 0 completa en local; pruebas de ambos servicios en verde.
 - 17/12 16:10, Claude Code: repos privados creados y subidos; commits con correo noreply de GitHub.
 - 17/12 16:20, Claude Code: ambos servicios desplegados en Render y respondiendo `/health`.
+- 17/12 16:45, Claude Code + subagente sonnet: fases 1 (Go) y 2 (Node) implementadas sin pruebas; prueba de humo con compose correcta (QR del ejemplo clásico da R = [[14, 21], [0, 175]]).

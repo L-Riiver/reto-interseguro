@@ -21,6 +21,33 @@ Cada decisión: contexto, decisión, alternativas descartadas y consecuencias. S
 - **Descartado**: Gram-Schmidt clásico (pierde ortogonalidad con columnas casi paralelas); Householder (igual de estable, pero no es "rotación" y es lo que ya trae gonum).
 - **Consecuencias**: O(n) por rotación en R y O(m) en Q; se omiten las rotaciones sobre ceros, lo que favorece matrices dispersas. `math.Hypot` evita desbordes.
 
+## D4. Entrada: array de arrays o objeto con "matrix"
+
+- **Decisión**: `POST /api/v1/matrices/qr` y `/rotate` aceptan `[[...]]` y `{"matrix": [[...]]}`. Campos desconocidos se rechazan.
+- **Por qué**: el enunciado dice literalmente "un array de arrays de números"; el objeto deja espacio para crecer sin romper clientes.
+- **Detalle**: los elementos se leen como `*float64` para detectar `null`, que `encoding/json` convertiría en 0 sin avisar.
+
+## D5. 400 frente a 422 y RFC 9457
+
+- **Decisión**: 400 si el JSON está mal formado o tiene campos o tipos inesperados; 422 si el JSON es correcto pero la matriz no (vacía, dentada, `null`, demasiado grande); 415 si no es `application/json`. Todos los errores con `application/problem+json`.
+- **Por qué**: separa "no entiendo lo que enviaste" de "lo entiendo pero no lo puedo procesar", y RFC 9457 da un formato estándar que cualquier cliente sabe leer.
+
+## D6. Matriz plana por filas y acumulación de Qᵀ
+
+- **Decisión**: `matrix.Matrix` guarda los datos en un solo `[]float64` por filas. Givens gira filas de R y filas de Qᵀ (contiguas en memoria) y traspone Qᵀ una sola vez al final.
+- **Descartado**: `[][]float64` (una reserva por fila) y girar columnas de Q (acceso salteado en memoria).
+
+## D7. Signos de R normalizados y modo reducido
+
+- **Decisión**: la diagonal de R se deja ≥ 0 cambiando el signo de la fila de R y la columna de Q correspondientes. `mode=reduced` devuelve Q de m x k y R de k x n.
+- **Por qué**: la QR es única salvo signos; con diagonal positiva el resultado es reproducible y comparable con otras implementaciones.
+
+## D8. Estadísticas en una pasada con suma compensada
+
+- **Decisión**: `computeStatistics` recorre cada valor una sola vez y actualiza a la vez el acumulado global, el de su matriz y los máximos absolutos que deciden si es diagonal. La suma usa Kahan-Neumaier.
+- **Diagonal**: todo elemento fuera de la diagonal cumple |a| ≤ `DIAGONAL_TOLERANCE` × max(1, máximo absoluto de la matriz). La tolerancia es relativa para que el ruido de punto flotante de la QR (valores como 1e-17) no impida reconocer una diagonal. Vale para rectangulares; la matriz cero es diagonal.
+- **Límites**: hasta 10 matrices de hasta 100 x 100 por petición, fijos en `schema.ts`.
+
 ## Pendientes de registrar
 
-Contrato genérico hacia Node, JWT RS256 con token de servicio, tolerancia de diagonal, suma Kahan-Neumaier, límite de tamaño, Render como plataforma.
+Contrato genérico hacia Node, JWT RS256 con token de servicio, límite de tamaño en Go, Render como plataforma.

@@ -38,7 +38,7 @@ Documentos, en este orden de prioridad:
 - **Fiber v3, no v2**: el contexto es `fiber.Ctx` (interfaz), no `*fiber.Ctx`. El middleware JWT es `github.com/gofiber/contrib/v3/jwt`, no `github.com/gofiber/jwt/v3` (ese es para Fiber v2). Muchos ejemplos en internet son de v2.
 - **TypeScript nativo de Node**: no se compila. Prohibido `enum`, `namespace` con código y parameter properties. Los imports de tipos usan `import type`. Los imports locales llevan extensión `.ts`.
 - **gonum** solo en archivos `_test.go`. Su QR hace panic con matrices anchas; nuestra QR no.
-- **npm en Windows**: si Vitest dice "Cannot find native binding", borra `node_modules` y `package-lock.json` y corre `npm install` de nuevo. Comprueba que el lock siga incluyendo los binarios de Linux (la CI los necesita).
+- **npm en Windows poda el lock**: `npm install <paquete>` en Windows puede borrar del `package-lock.json` los binarios opcionales de otras plataformas (rolldown, lightningcss). Entonces `npm ci` falla en Docker y en la CI, y Vitest puede decir "Cannot find native binding". Después de agregar un paquete: borra `node_modules` y `package-lock.json`, corre `npm install` y comprueba con `docker build` que la imagen construye.
 - **Docker desde Git Bash**: antepón `MSYS_NO_PATHCONV=1` a `docker run` con volúmenes, o usa PowerShell.
 
 ## Seguridad
