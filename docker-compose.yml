@@ -1,0 +1,18 @@
+# Levanta ambos servicios en local: docker compose up --build
+services:
+  statistics-api:
+    build: ./services/statistics-api
+    environment:
+      PORT: "3000"
+    ports:
+      - "${STATISTICS_API_HOST_PORT:-8081}:3000"
+
+  matrix-api:
+    build: ./services/matrix-api
+    environment:
+      PORT: "8080"
+      STATISTICS_API_URL: http://statistics-api:3000
+    ports:
+      - "${MATRIX_API_HOST_PORT:-8080}:8080"
+    depends_on:
+      - statistics-api

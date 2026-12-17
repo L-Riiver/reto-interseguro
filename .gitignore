@@ -1,0 +1,21 @@
+# Dependencias y builds
+node_modules/
+dist/
+bin/
+coverage/
+.vitest/
+
+# Secretos: nunca al repo
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+keys/
+
+# Notas locales del agente
+NOTAS-PARA-PATRICK.md
+
+# Sistema
+.DS_Store
+Thumbs.db

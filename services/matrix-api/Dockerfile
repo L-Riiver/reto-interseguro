@@ -1,0 +1,17 @@
+# syntax=docker/dockerfile:1
+
+# Etapa 1: compila un binario estático.
+FROM golang:1.27-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/matrix-api ./cmd/server
+
+# Etapa 2: imagen mínima, sin shell y sin root (UID 65532).
+FROM gcr.io/distroless/static-debian13:nonroot
+COPY --from=build /out/matrix-api /matrix-api
+ENV PORT=8080
+EXPOSE 8080
+USER nonroot:nonroot
+ENTRYPOINT ["/matrix-api"]

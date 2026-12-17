@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  matrix-api:
+    name: matrix-api (Go)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/matrix-api
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: services/matrix-api/go.mod
+          cache-dependency-path: services/matrix-api/go.sum
+      - name: Formato
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go vet ./...
+      - run: go test -race ./...
+      - name: Imagen Docker
+        run: docker build -t matrix-api .
+
+  statistics-api:
+    name: statistics-api (Node)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/statistics-api
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: services/statistics-api/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm audit --omit=dev
+      - name: Imagen Docker
+        run: docker build -t statistics-api .

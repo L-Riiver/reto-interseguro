@@ -1,0 +1,31 @@
+# Blueprint de Render: dos Web Services gratuitos construidos desde sus Dockerfile.
+# Los valores con sync: false se cargan a mano en el panel de Render (nunca en el repo).
+services:
+  - type: web
+    name: statistics-api
+    runtime: docker
+    plan: free
+    region: virginia
+    rootDir: services/statistics-api
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+
+  - type: web
+    name: matrix-api
+    runtime: docker
+    plan: free
+    region: virginia
+    rootDir: services/matrix-api
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      # URL pública de statistics-api, por ejemplo https://statistics-api-xxxx.onrender.com
+      - key: STATISTICS_API_URL
+        sync: false
+      - key: STATISTICS_TIMEOUT_MS
+        value: "10000"
