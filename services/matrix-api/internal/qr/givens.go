@@ -12,8 +12,9 @@ import (
 	"matrix-api/internal/matrix"
 )
 
-// MaxStepsDimension limita el registro paso a paso a matrices chicas:
-// guardar una copia de R por rotación crece rápido y solo sirve para mostrar.
+// MaxStepsDimension es el tamaño máximo recomendado para RecordSteps:
+// se guarda una copia de R por rotación, así que la memoria crece rápido.
+// El paquete no lo impone; lo valida quien expone la opción (la API HTTP).
 const MaxStepsDimension = 10
 
 // Options ajusta la factorización.
@@ -21,6 +22,7 @@ type Options struct {
 	// Reduced devuelve la QR reducida: Q de m x k y R de k x n, con k = min(m, n).
 	Reduced bool
 	// RecordSteps guarda cada rotación con el estado de R tras aplicarla.
+	// Ver MaxStepsDimension.
 	RecordSteps bool
 }
 
@@ -33,6 +35,7 @@ type Rotation struct {
 	C      float64
 	S      float64
 	// RAfter es R justo después de esta rotación. Solo existe si se pidió RecordSteps.
+	// Es previo a la normalización de signos, que se aplica una vez al final.
 	RAfter matrix.Matrix
 }
 
@@ -58,7 +61,6 @@ func Factorize(a matrix.Matrix, opts Options) Result {
 	r := a.Clone()
 	qt := matrix.Identity(m)
 
-	recordSteps := opts.RecordSteps && m <= MaxStepsDimension && n <= MaxStepsDimension
 	var rotations []Rotation
 
 	// Por columna, de abajo hacia arriba: cada rotación empuja el valor
@@ -80,7 +82,7 @@ func Factorize(a matrix.Matrix, opts Options) Result {
 			r.Set(target, col, 0) // cero exacto, no un residuo de 1e-17
 			rotateRows(qt.Row(pivot), qt.Row(target), c, s)
 
-			if recordSteps {
+			if opts.RecordSteps {
 				rotations = append(rotations, Rotation{
 					Pivot: pivot, Target: target, Column: col, C: c, S: s, RAfter: r.Clone(),
 				})
@@ -125,13 +127,9 @@ func normalizeSigns(r, qt matrix.Matrix) {
 	}
 }
 
-// negate cambia el signo sin producir -0, que en JSON se vería como "-0".
+// negate cambia el signo de una fila en el lugar.
 func negate(row []float64) {
 	for j, v := range row {
-		if v == 0 {
-			row[j] = 0
-			continue
-		}
 		row[j] = -v
 	}
 }

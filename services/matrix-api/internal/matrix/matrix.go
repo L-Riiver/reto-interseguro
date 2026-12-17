@@ -92,30 +92,49 @@ func (m Matrix) SubMatrix(rows, cols int) Matrix {
 }
 
 // FrobeniusDistance devuelve ||m - other||F. Supone dimensiones iguales.
+//
+// Se acumula con math.Hypot en lugar de sumar cuadrados: con valores desde
+// 1e155 el cuadrado ya desborda a +Inf y la norma saldría infinita.
 func (m Matrix) FrobeniusDistance(other Matrix) float64 {
-	var sum float64
+	var norm float64
 	for i, v := range m.Data {
-		d := v - other.Data[i]
-		sum += d * d
+		norm = math.Hypot(norm, v-other.Data[i])
 	}
-	return math.Sqrt(sum)
+	return norm
 }
 
-// FrobeniusNorm devuelve ||m||F.
+// FrobeniusNorm devuelve ||m||F, sin desbordes por la misma razón.
 func (m Matrix) FrobeniusNorm() float64 {
-	var sum float64
+	var norm float64
 	for _, v := range m.Data {
-		sum += v * v
+		norm = math.Hypot(norm, v)
 	}
-	return math.Sqrt(sum)
+	return norm
+}
+
+// AllFinite indica si ningún elemento es NaN ni infinito.
+// JSON no puede representar esos valores, así que se revisa antes de responder.
+func (m Matrix) AllFinite() bool {
+	for _, v := range m.Data {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return false
+		}
+	}
+	return true
 }
 
 // ToRows convierte la matriz al formato JSON de array de arrays.
+// Convierte -0 en 0: es el mismo número, pero en JSON se vería como "-0".
 func (m Matrix) ToRows() [][]float64 {
 	rows := make([][]float64, m.Rows)
 	for i := range m.Rows {
 		row := make([]float64, m.Cols)
-		copy(row, m.Row(i))
+		for j, v := range m.Row(i) {
+			if v == 0 {
+				v = 0
+			}
+			row[j] = v
+		}
 		rows[i] = row
 	}
 	return rows

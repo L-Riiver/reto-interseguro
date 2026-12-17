@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // ErrMalformed indica un body que no es JSON válido o no tiene la forma esperada.
@@ -85,6 +86,8 @@ func describeJSONError(err error) string {
 		return fmt.Sprintf("JSON mal formado cerca del byte %d", syntaxErr.Offset)
 	case errors.As(err, &typeErr):
 		return fmt.Sprintf("se esperaba un número y llegó %s", typeErr.Value)
+	case strings.HasPrefix(err.Error(), "json: unknown field "):
+		return "campo desconocido " + strings.TrimPrefix(err.Error(), "json: unknown field ")
 	default:
 		return err.Error()
 	}

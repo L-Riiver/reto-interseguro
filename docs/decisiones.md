@@ -48,6 +48,12 @@ Cada decisión: contexto, decisión, alternativas descartadas y consecuencias. S
 - **Diagonal**: todo elemento fuera de la diagonal cumple |a| ≤ `DIAGONAL_TOLERANCE` × max(1, máximo absoluto de la matriz). La tolerancia es relativa para que el ruido de punto flotante de la QR (valores como 1e-17) no impida reconocer una diagonal. Vale para rectangulares; la matriz cero es diagonal.
 - **Límites**: hasta 10 matrices de hasta 100 x 100 por petición, fijos en `schema.ts`.
 
+## D9. Valores extremos sin errores 500
+
+- **Contexto**: JSON admite números hasta 1.7e308. Con valores desde 1e155, sumar cuadrados para la norma de Frobenius desborda a +Inf, los `checks` saldrían NaN y Go no puede serializarlos: la respuesta sería un 500 ante una entrada válida.
+- **Decisión**: las normas se acumulan con `math.Hypot` (sin desbordes intermedios). Si aun así Q, R o los `checks` no son finitos (entradas cercanas a 1.7e308), se responde 422 con un mensaje claro.
+- **Además**: `-0` se convierte en `0` al serializar, y `includeSteps` con matrices de más de 10x10 responde 422 en vez de omitir los pasos sin avisar.
+
 ## Pendientes de registrar
 
 Contrato genérico hacia Node, JWT RS256 con token de servicio, límite de tamaño en Go, Render como plataforma.

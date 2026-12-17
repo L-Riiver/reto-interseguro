@@ -89,6 +89,10 @@ Respuesta de Go para QR:
 }
 ```
 
+Parámetros de `/qr`: `mode=full|reduced` (por defecto `full`) e `includeSteps=true` (solo hasta 10x10; más grande responde 422). Cada paso de `rotations` tiene `pivotRow`, `targetRow`, `column`, `c`, `s` y `r` (R tras la rotación, antes de normalizar signos). La respuesta incluye además `mode`.
+
+Respuesta de `/rotate?degrees=90|180|270`: `{ "degrees", "direction": "clockwise", "dimensions", "rotated" }`.
+
 `reconstructionError` = ‖Q·R − A‖F / max(1, ‖A‖F); `orthogonalityError` = ‖QᵀQ − I‖F. Son la prueba visible de que la factorización es correcta.
 
 Contrato de Node (genérico: no sabe qué operación produjo las matrices):

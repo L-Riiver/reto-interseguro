@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"errors"
+	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -12,6 +14,11 @@ import (
 	"matrix-api/internal/qr"
 	"matrix-api/internal/rotation"
 )
+
+// errOutOfRange se usa cuando los valores son tan grandes que el resultado
+// desborda float64. JSON no puede representar infinitos, así que se responde 422
+// en lugar de fallar al serializar.
+const errOutOfRange = "los valores de la matriz son demasiado grandes: el resultado desborda float64"
 
 // matrixHandlers agrupa los endpoints de matrices y su configuración.
 type matrixHandlers struct {
@@ -75,9 +82,17 @@ func (h matrixHandlers) factorize(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	if includeSteps && (a.Rows > qr.MaxStepsDimension || a.Cols > qr.MaxStepsDimension) {
+		return newProblem(http.StatusUnprocessableEntity, fmt.Sprintf(
+			"includeSteps admite matrices de hasta %dx%d", qr.MaxStepsDimension, qr.MaxStepsDimension))
+	}
 
 	result := qr.Factorize(a, qr.Options{Reduced: mode == "reduced", RecordSteps: includeSteps})
 	checks := qr.Verify(a, result)
+	if !result.Q.AllFinite() || !result.R.AllFinite() ||
+		!isFinite(checks.ReconstructionError) || !isFinite(checks.OrthogonalityError) {
+		return newProblem(http.StatusUnprocessableEntity, errOutOfRange)
+	}
 
 	return c.JSON(qrResponse{
 		Dimensions: dimensions{Rows: a.Rows, Columns: a.Cols},
@@ -140,6 +155,10 @@ func (h matrixHandlers) readMatrix(c fiber.Ctx) (matrix.Matrix, error) {
 	default:
 		return matrix.Matrix{}, err
 	}
+}
+
+func isFinite(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
 }
 
 // boolQuery lee un parámetro booleano opcional; ausente equivale a false.
