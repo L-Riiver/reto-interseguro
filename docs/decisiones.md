@@ -54,6 +54,13 @@ Cada decisión: contexto, decisión, alternativas descartadas y consecuencias. S
 - **Decisión**: las normas se acumulan con `math.Hypot` (sin desbordes intermedios). Si aun así Q, R o los `checks` no son finitos (entradas cercanas a 1.7e308), se responde 422 con un mensaje claro.
 - **Además**: `-0` se convierte en `0` al serializar, y `includeSteps` con matrices de más de 10x10 responde 422 en vez de omitir los pasos sin avisar.
 
+## D10. Mismas reglas de entrada y error en ambos servicios
+
+- **Decisión**: Go y Node responden igual ante lo mismo: 415 si el `Content-Type` no es exactamente `application/json` (se aceptan parámetros como `charset`), 400 si el JSON está mal formado o tiene contenido sobrante, 422 si tiene campos desconocidos o valores inválidos, o si el resultado desborda `float64`. Todo error lleva `type`, `title` (frase HTTP estándar), `status`, `detail` en español e `instance` (la ruta).
+- **Límites de cuerpo**: 1 MiB en Go (una matriz de 100 x 100) y 3 MB en Node (10 matrices de 100 x 100 ocupan unos 2.2 MB en JSON).
+- **Robustez**: timeouts de lectura, escritura e inactividad en Fiber; `PORT` validado y apagado con límite de 10 s en Node.
+- **Origen**: revisión del proyecto con Gemini vía `agy` el 17/12; los 10 hallazgos se verificaron antes de aplicarse.
+
 ## Pendientes de registrar
 
 Contrato genérico hacia Node, JWT RS256 con token de servicio, límite de tamaño en Go, Render como plataforma.

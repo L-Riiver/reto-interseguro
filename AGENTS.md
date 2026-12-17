@@ -57,7 +57,7 @@ Documentos, en este orden de prioridad:
 
 Están en `.agents/skills/` (las leen Gemini CLI y Antigravity) con copia idéntica en `.claude/skills/` (las lee Claude Code). Si editas una, edita ambas.
 
-- `flujo-adaptativo`: elegir modo directo, secuencial o paralelo y repartir el trabajo entre subagentes.
+- `flujo-adaptativo`: elegir modo directo, secuencial o paralelo y repartir el trabajo entre subagentes de Claude o de Gemini (vía `agy`, Antigravity CLI).
 - `verificar`: comandos de verificación de todo el monorepo.
 - `desplegar-render`: primer despliegue y redespliegues en Render.
 

@@ -36,13 +36,26 @@ Archivos compartidos que solo edita el hilo principal: `docs/especificacion.md`,
 
 Usa el modelo más económico capaz de hacer bien la parte. Ante la duda, el superior.
 
-| Nivel | Claude Code | Gemini |
+| Nivel | Claude Code | Gemini vía `agy` |
 |---|---|---|
-| Mecánico: mover, renombrar, aplicar un patrón, textos, configuración | `haiku` | el modelo Flash vigente |
-| Normal: un endpoint o componente con contrato definido | `sonnet` | el modelo Flash vigente o Pro |
-| Complejo: algoritmo numérico, seguridad, concurrencia, errores sin causa conocida | `opus` | el modelo Pro vigente |
+| Mecánico: mover, renombrar, aplicar un patrón, textos, configuración | `haiku` | sufijo `-low` |
+| Normal: un endpoint o componente con contrato definido | `sonnet` | sufijo `-medium` |
+| Complejo: algoritmo numérico, seguridad, concurrencia, errores sin causa conocida | `opus` | sufijo `-high` |
 
 Si un subagente entrega algo dudoso, no lo relances con el mismo modelo: corrígelo en el hilo principal o súbelo de nivel.
+
+## 3b. Subagentes Gemini con agy (Antigravity CLI)
+
+`agy` permite delegar a modelos Gemini (y también Claude) desde cualquier agente con terminal.
+
+- Ejecutable: `%USERPROFILE%\.gemini\bin\agy.exe` (no siempre está en el PATH; en una PC nueva, `agy install` lo agrega y `agy login` inicia sesión).
+- Modelos disponibles: `agy models`. Elige el nivel con el sufijo (`-low`, `-medium`, `-high`, `-xhigh`).
+- Revisión o análisis, solo lectura: `agy -p "<prompt>" --mode plan --model <modelo> --print-timeout 15m`.
+- Implementar una unidad: `agy -p "<prompt>" --mode accept-edits --model <modelo>`. Edita archivos pero no ejecuta comandos; la verificación la corre el hilo principal.
+- Nunca uses `--dangerously-skip-permissions`.
+- En modo `-p` (sin interfaz) los comandos de terminal se deniegan solos y la sesión termina sin respuesta. Empieza el prompt con: "No ejecutes comandos de terminal; usa solo herramientas de lectura y edición de archivos".
+- Corre `agy` desde la raíz del repo para que lea `AGENTS.md`. Usa el mismo formato de prompt de la sección 4.
+- Antes de integrar: revisa el diff (`git diff`), corre la skill `verificar` y descarta lo que salga del alcance.
 
 ## 4. Prompt de cada subagente
 
