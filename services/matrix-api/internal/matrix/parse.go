@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"reflect"
 	"strings"
 )
 
@@ -70,7 +72,9 @@ func decodeStrict(data []byte, target any) error {
 	if err := decoder.Decode(target); err != nil {
 		return fmt.Errorf("%w: %s", ErrMalformed, describeJSONError(err))
 	}
-	if decoder.More() {
+	// More() no basta: devuelve false ante un "]" o "}" sobrante, así que
+	// [[1]]] pasaría. Se intenta leer otro valor y solo EOF es aceptable.
+	if err := decoder.Decode(&json.RawMessage{}); !errors.Is(err, io.EOF) {
 		return fmt.Errorf("%w: hay contenido después del JSON", ErrMalformed)
 	}
 	return nil
@@ -85,7 +89,15 @@ func describeJSONError(err error) string {
 	case errors.As(err, &syntaxErr):
 		return fmt.Sprintf("JSON mal formado cerca del byte %d", syntaxErr.Offset)
 	case errors.As(err, &typeErr):
-		return fmt.Sprintf("se esperaba un número y llegó %s", typeErr.Value)
+		switch {
+		case strings.HasPrefix(typeErr.Value, "number "):
+			// encoding/json reporta "number 1e400" cuando el valor no cabe en float64.
+			return "número fuera del rango de float64: " + strings.TrimPrefix(typeErr.Value, "number ")
+		case typeErr.Type != nil && typeErr.Type.Kind() == reflect.Slice:
+			return fmt.Sprintf("se esperaba un array de filas y llegó %s", typeErr.Value)
+		default:
+			return fmt.Sprintf("se esperaba un número y llegó %s", typeErr.Value)
+		}
 	case strings.HasPrefix(err.Error(), "json: unknown field "):
 		return "campo desconocido " + strings.TrimPrefix(err.Error(), "json: unknown field ")
 	default:

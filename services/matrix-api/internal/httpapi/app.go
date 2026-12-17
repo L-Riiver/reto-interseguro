@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"log/slog"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 
@@ -19,6 +20,11 @@ func NewApp(cfg config.Config, logger *slog.Logger) *fiber.App {
 		AppName:      serviceName,
 		BodyLimit:    1 << 20, // 1 MiB: una matriz de 100x100 cabe con holgura
 		ErrorHandler: errorHandler(logger),
+		// Sin estos límites un cliente lento puede retener conexiones sin fin.
+		// La escritura incluye la espera a statistics-api, así que le da margen.
+		ReadTimeout:  10 * time.Second,
+		WriteTimeout: cfg.StatisticsTimeout + 20*time.Second,
+		IdleTimeout:  60 * time.Second,
 	})
 
 	app.Get("/health", health)

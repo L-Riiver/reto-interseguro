@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -39,7 +40,7 @@ func errorHandler(logger *slog.Logger) fiber.ErrorHandler {
 		switch {
 		case errors.As(err, &problem):
 		case errors.As(err, &fiberErr):
-			problem = newProblem(fiberErr.Code, fiberErr.Message)
+			problem = newProblem(fiberErr.Code, fiberDetail(c, fiberErr))
 		default:
 			logger.Error("error no controlado", "error", err, "method", c.Method(), "path", c.Path())
 			problem = newProblem(http.StatusInternalServerError, "ocurrió un error inesperado")
@@ -47,5 +48,20 @@ func errorHandler(logger *slog.Logger) fiber.ErrorHandler {
 
 		problem.Instance = c.Path()
 		return c.Status(problem.Status).JSON(problem, problemContentType)
+	}
+}
+
+// fiberDetail traduce los errores propios de Fiber (ruta inexistente, método
+// no permitido) para que el detail esté en español como el resto de la API.
+func fiberDetail(c fiber.Ctx, err *fiber.Error) string {
+	switch err.Code {
+	case http.StatusNotFound:
+		return fmt.Sprintf("la ruta %s %s no existe", c.Method(), c.Path())
+	case http.StatusMethodNotAllowed:
+		return fmt.Sprintf("el método %s no está permitido en %s", c.Method(), c.Path())
+	case http.StatusRequestEntityTooLarge:
+		return "el body supera el límite de 1 MiB"
+	default:
+		return err.Message
 	}
 }

@@ -4,9 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"mime"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/gofiber/fiber/v3"
 
@@ -49,13 +49,15 @@ type qrChecks struct {
 
 // qrResponse es la respuesta de POST /api/v1/matrices/qr.
 type qrResponse struct {
-	Dimensions dimensions     `json:"dimensions"`
-	Method     string         `json:"method"`
-	Mode       string         `json:"mode"`
-	Q          [][]float64    `json:"q"`
-	R          [][]float64    `json:"r"`
-	Checks     qrChecks       `json:"checks"`
-	Rotations  []rotationStep `json:"rotations,omitempty"`
+	Dimensions dimensions  `json:"dimensions"`
+	Method     string      `json:"method"`
+	Mode       string      `json:"mode"`
+	Q          [][]float64 `json:"q"`
+	R          [][]float64 `json:"r"`
+	Checks     qrChecks    `json:"checks"`
+	// omitzero: ausente si no se pidieron pasos (nil); [] si se pidieron y
+	// la matriz no necesitó rotaciones (ya era triangular superior).
+	Rotations []rotationStep `json:"rotations,omitzero"`
 }
 
 // rotateResponse es la respuesta de POST /api/v1/matrices/rotate.
@@ -94,15 +96,18 @@ func (h matrixHandlers) factorize(c fiber.Ctx) error {
 		return newProblem(http.StatusUnprocessableEntity, errOutOfRange)
 	}
 
-	return c.JSON(qrResponse{
+	response := qrResponse{
 		Dimensions: dimensions{Rows: a.Rows, Columns: a.Cols},
 		Method:     "givens",
 		Mode:       mode,
 		Q:          result.Q.ToRows(),
 		R:          result.R.ToRows(),
 		Checks:     qrChecks{ReconstructionError: checks.ReconstructionError, OrthogonalityError: checks.OrthogonalityError},
-		Rotations:  toRotationSteps(result.Rotations),
-	})
+	}
+	if includeSteps {
+		response.Rotations = toRotationSteps(result.Rotations)
+	}
+	return c.JSON(response)
 }
 
 // rotate maneja POST /api/v1/matrices/rotate.
@@ -138,8 +143,10 @@ func (h matrixHandlers) rotate(c fiber.Ctx) error {
 // readMatrix exige JSON, lee la matriz y traduce sus errores a códigos HTTP:
 // 415 si no es JSON, 400 si el JSON no tiene la forma esperada, 422 si la matriz no es válida.
 func (h matrixHandlers) readMatrix(c fiber.Ctx) (matrix.Matrix, error) {
-	contentType := strings.ToLower(c.Get(fiber.HeaderContentType))
-	if !strings.HasPrefix(contentType, fiber.MIMEApplicationJSON) {
+	// Igualdad exacta del tipo, ignorando parámetros como charset:
+	// un prefijo aceptaría también application/json-patch+json.
+	mediaType, _, err := mime.ParseMediaType(c.Get(fiber.HeaderContentType))
+	if err != nil || mediaType != fiber.MIMEApplicationJSON {
 		return matrix.Matrix{}, newProblem(http.StatusUnsupportedMediaType, "el body debe ser application/json")
 	}
 
@@ -174,15 +181,13 @@ func boolQuery(c fiber.Ctx, key string) (bool, error) {
 	return value, nil
 }
 
+// Siempre devuelve un slice no nil, para que se serialice como [] y no se omita.
 func toRotationSteps(rotations []qr.Rotation) []rotationStep {
-	if len(rotations) == 0 {
-		return nil
-	}
 	steps := make([]rotationStep, len(rotations))
 	for i, rot := range rotations {
 		steps[i] = rotationStep{
 			PivotRow: rot.Pivot, TargetRow: rot.Target, Column: rot.Column,
-			C: rot.C, S: rot.S, R: rot.RAfter.ToRows(),
+			C: rot.C + 0, S: rot.S + 0, R: rot.RAfter.ToRows(), // + 0 convierte -0 en 0
 		}
 	}
 	return steps

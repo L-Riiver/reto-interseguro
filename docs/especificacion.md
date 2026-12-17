@@ -51,7 +51,7 @@ El PDF habla de "rotación" cuatro veces (arquitectura Go, arquitectura Node, l�
 - Devuelve **Q completa (m×m) y R (m×n)**. Soporta `mode=reduced` (Q m×k, R k×n, k = min(m, n)) como extra.
 - Normaliza signos para que la diagonal de R sea ≥ 0 (cambia el signo de la fila de R y de la columna de Q). Con rango completo, la QR queda única.
 - Usa gonum (`gonum.org/v1/gonum/mat`, QR por Householder) **solo en las pruebas**, como oráculo: para matrices altas, tu R debe coincidir con la de gonum tras normalizar signos.
-- Opción `includeSteps=true` (máximo 10×10): devuelve la secuencia de rotaciones (`row1`, `row2`, `column`, `c`, `s`, y la matriz tras el paso). El frontend la usa para mostrar la rotación paso a paso.
+- Opción `includeSteps=true` (máximo 10×10): devuelve la secuencia de rotaciones (`pivotRow`, `targetRow`, `column`, `c`, `s` y `r`, la matriz tras el paso). El frontend la usa para mostrar la rotación paso a paso.
 
 ### 2.2 Rotación geométrica de 90° (extra para cubrir la lectura literal)
 
