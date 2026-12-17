@@ -7,6 +7,15 @@ Dos APIs que trabajan juntas:
 
 > Proyecto en construcción. El avance está en [`docs/avance.md`](docs/avance.md).
 
+## Despliegue
+
+| Servicio | URL |
+|---|---|
+| matrix-api | https://matrix-api-l128.onrender.com |
+| statistics-api | https://statistics-api-782p.onrender.com |
+
+Plan gratuito de Render: si el servicio estuvo inactivo, la primera respuesta puede tardar hasta un minuto.
+
 ## Correr en local
 
 Requisito: Docker.
