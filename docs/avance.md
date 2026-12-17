@@ -13,6 +13,8 @@ Fase 3: cliente Go hacia Node (timeout, 502 y 504, `X-Request-Id`) para que `/ap
 
 ## Bloqueos
 
+- **Render necesita secretos (Patrick)**: desde la fase 3, matrix-api no arranca sin `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` y `DEMO_PASSWORD`, y statistics-api necesita `JWT_PUBLIC_KEY`. Hasta cargarlos, Render mantiene la versión anterior y el nuevo despliegue falla. Pasos: `node scripts/generate-keys.mjs` (escribe `.env`), copiar los valores sin comillas en Environment de cada servicio, definir `DEMO_PASSWORD` y `ALLOWED_ORIGINS`.
+
 
 - Confirmar en Render que matrix-api tiene `STATISTICS_API_URL=https://statistics-api-782p.onrender.com` (se comprueba en la fase 3, cuando Go llame a Node).
 
@@ -21,6 +23,13 @@ Fase 3: cliente Go hacia Node (timeout, 502 y 504, `X-Request-Id`) para que `/ap
 Ya correcto: Givens para cualquier forma (Q de m x m, R de m x n), ceros exactos bajo la diagonal, `math.Hypot` en cada rotación, signos de R normalizados, Qᵀ acumulada por filas; algoritmo, validación, rotación y HTTP en paquetes separados; contratos de la especificación intactos.
 Ajustado: normas sin desbordes y 422 si el resultado no es finito (D9); `includeSteps` explícito hasta 10x10; `-0` fuera de la salida; mensaje en español para campos desconocidos.
 Segunda revisión, con Gemini vía `agy`: 10 hallazgos verificados y aplicados (D10). Entre ellos, el desborde de la suma en Node (ahora 422) y JSON con `]` o `}` sobrante que Go aceptaba.
+
+## Fase 3 (17/12, hecha sin pruebas)
+
+- Go (Claude): `internal/auth` (RS256, token de usuario 15 min con audiencia para ambas APIs, token de servicio 60 s, verificación con algoritmo fijo, iss, aud, exp y 30 s de tolerancia; credenciales en tiempo constante), `POST /api/v1/auth/token`, `internal/statistics` (cliente con timeout por context, 502 y 504), `statistics` en las respuestas de `/qr` y `/rotate`, `X-Request-Id`, log por petición, helmet, CORS por `ALLOWED_ORIGINS`, rate limit (60/min matrices, 10/min token), `/ready`, confianza en el proxy de Render.
+- Node (Gemini vía agy, revisado): verificación con jose, helmet, CORS propio, request id, rate limit 120/min, `/ready`.
+- `scripts/generate-keys.mjs` (Node, multiplataforma), compose y `render.yaml` con las variables nuevas.
+- Humo con compose correcto: login, QR con estadísticas, 401 sin token y con credenciales malas, token de usuario aceptado por Node, preflight CORS 204 en ambos, el mismo request id en los logs de Go y Node.
 
 ## Fases
 
@@ -74,3 +83,4 @@ Una línea por sesión: fecha, PC o agente, qué se hizo, qué quedó pendiente.
 - 17/12 16:45, Claude Code + subagente sonnet: fases 1 (Go) y 2 (Node) implementadas sin pruebas; prueba de humo con compose correcta (QR del ejemplo clásico da R = [[14, 21], [0, 175]]).
 - 17/12 17:05, Claude Code: revisión de la fase 1 con los criterios de Patrick; ajustes D9 aplicados, build y vet limpios, sin pruebas nuevas.
 - 17/12 18:10, Claude Code + Gemini (agy, gemini-4-neon): revisión externa del proyecto; Go corregido por Claude, Node por Gemini, diff revisado; typecheck, build, vet y humo con compose correctos.
+- 17/12 19:00, Claude Code + Gemini (agy): fase 3 implementada y probada con compose; frontend en curso con Gemini (gemini-4-neon-xhigh), subido a medias para continuar en otra PC.

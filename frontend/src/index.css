@@ -1,0 +1,116 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html {
+    background-color: #070b12;
+    color: #e2e8f0;
+    font-family:
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      Roboto,
+      "Helvetica Neue",
+      Arial,
+      sans-serif;
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: #070b12;
+    background-image:
+      radial-gradient(ellipse 80% 45% at 50% -10%, rgba(6, 182, 212, 0.14), transparent 70%),
+      radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+    background-size: 100% 100%, 24px 24px;
+    background-attachment: fixed;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #22d3ee;
+    outline-offset: 2px;
+  }
+}
+
+.font-mono-tabular {
+  font-family:
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    "Liberation Mono",
+    "Courier New",
+    monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.matrix-brackets {
+  position: relative;
+  display: inline-block;
+  padding: 0.45rem 0.7rem;
+}
+
+.matrix-brackets::before,
+.matrix-brackets::after {
+  content: "";
+  position: absolute;
+  top: 0.15rem;
+  bottom: 0.15rem;
+  width: 0.55rem;
+  pointer-events: none;
+  border-color: rgba(34, 211, 238, 0.45);
+}
+
+.matrix-brackets::before {
+  left: 0;
+  border-left: 2px solid rgba(34, 211, 238, 0.45);
+  border-top: 2px solid rgba(34, 211, 238, 0.45);
+  border-bottom: 2px solid rgba(34, 211, 238, 0.45);
+  border-top-left-radius: 3px;
+  border-bottom-left-radius: 3px;
+}
+
+.matrix-brackets::after {
+  right: 0;
+  border-right: 2px solid rgba(34, 211, 238, 0.45);
+  border-top: 2px solid rgba(34, 211, 238, 0.45);
+  border-bottom: 2px solid rgba(34, 211, 238, 0.45);
+  border-top-right-radius: 3px;
+  border-bottom-right-radius: 3px;
+}
+
+/* Barras de desplazamiento sobrias para tablas de matrices grandes */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.6);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(71, 85, 105, 0.7);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.9);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

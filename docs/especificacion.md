@@ -127,6 +127,35 @@ Errores en ambos servicios con RFC 9457 (`application/problem+json`): 400, 401, 
 - Ningún secreto en el repo. `.env.example` con valores falsos. Script `scripts/generate-keys` para crear el par de claves local.
 - Contenedores sin root.
 
+### 2.5.1 Contrato fijado para la fase 3 (17/12)
+
+Claves:
+- `JWT_PRIVATE_KEY` (solo Go): PEM PKCS#8 de RSA 2048. `JWT_PUBLIC_KEY` (Go y Node): PEM SPKI. Si el valor trae `\n` literales (paneles que no aceptan saltos de línea), se reemplazan por saltos reales antes de leerlo.
+- Sin claves válidas, o con `DEMO_PASSWORD` vacío en Go, el servicio no arranca.
+
+Tokens (RS256, header `typ: JWT`):
+
+| Token | `iss` | `aud` | `sub` | `exp` |
+|---|---|---|---|---|
+| Usuario | `matrix-api` | `["matrix-api", "statistics-api"]` | usuario de demo | 15 min |
+| Servicio (Go → Node) | `matrix-api` | `statistics-api` | `matrix-api` | 60 s |
+
+Ambos llevan `iat` y `jti`. Verificación: algoritmo fijo RS256, `iss` = `matrix-api`, `aud` contiene el nombre del servicio que verifica, `exp` obligatorio, tolerancia de reloj de 30 s.
+
+Endpoints:
+- `POST /api/v1/auth/token` (Go, público): `{ "username", "password" }` → `200 { "accessToken", "tokenType": "Bearer", "expiresIn": 900 }`; credenciales malas → 401.
+- Rutas protegidas con `Authorization: Bearer <token>`: `POST /api/v1/matrices/qr`, `POST /api/v1/matrices/rotate` (Go) y `POST /api/v1/statistics` (Node). Sin token o con token inválido → 401 problem+json con cabecera `WWW-Authenticate: Bearer`.
+- Públicos: `/health`, `/ready` y el preflight `OPTIONS`.
+- `/rotate` envía a Node `{ "matrices": [ { "name": "rotated", "values": ... } ] }` y añade `statistics` a su respuesta, igual que `/qr` con Q y R.
+
+CORS: `ALLOWED_ORIGINS` (lista separada por comas, por ejemplo `http://localhost:5173`). Métodos `GET, POST, OPTIONS`; cabeceras `Authorization, Content-Type, X-Request-Id`; expone `X-Request-Id`. Sin credenciales de cookie.
+
+Request id: si llega `X-Request-Id` se reutiliza, si no se genera un UUID; se devuelve en la respuesta, va en cada log y Go lo reenvía a Node.
+
+Rate limit por IP: Go 60 peticiones por minuto en rutas de matrices y 10 por minuto en `/auth/token`; Node 120 por minuto en `/api/v1/statistics`. Al exceder, 429 problem+json con `Retry-After`. Ambos confían en un proxy (`trust proxy`), porque Render pone uno delante.
+
+Variables nuevas: `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `DEMO_USERNAME`, `DEMO_PASSWORD`, `ALLOWED_ORIGINS`. Frontend: `VITE_MATRIX_API_URL`, `VITE_STATISTICS_API_URL`.
+
 ### 2.6 Operación
 
 - `GET /health` (vivo) y `GET /ready` (Go comprueba que Node responde) en ambos.

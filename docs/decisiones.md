@@ -61,6 +61,12 @@ Cada decisión: contexto, decisión, alternativas descartadas y consecuencias. S
 - **Robustez**: timeouts de lectura, escritura e inactividad en Fiber; `PORT` validado y apagado con límite de 10 s en Node.
 - **Origen**: revisión del proyecto con Gemini vía `agy` el 17/12; los 10 hallazgos se verificaron antes de aplicarse.
 
+## D11. JWT RS256 con golang-jwt directo y token de servicio
+
+- **Decisión**: matrix-api firma con la clave privada y verifica con un middleware propio sobre `golang-jwt/jwt/v5`; statistics-api solo tiene la pública y verifica con jose. Go llama a Node con un token propio de 60 s y audiencia `statistics-api`, no con el del usuario.
+- **Descartado**: `gofiber/contrib/v3/jwt` (una dependencia más para 20 líneas, y menos control sobre iss, aud y algoritmo); HS256 (Node tendría el secreto y podría emitir tokens); reenviar el token del usuario (Node no distinguiría llamadas internas y el token valdría para más de lo necesario).
+- **Consecuencias**: el token de usuario lleva audiencia para ambas APIs porque el frontend llama a las dos. Sin claves válidas los servicios no arrancan.
+
 ## Pendientes de registrar
 
 Contrato genérico hacia Node, JWT RS256 con token de servicio, límite de tamaño en Go, Render como plataforma.

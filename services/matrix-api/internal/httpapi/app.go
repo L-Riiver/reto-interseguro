@@ -2,20 +2,41 @@
 package httpapi
 
 import (
+	"context"
+	"encoding/json"
 	"log/slog"
+	"net/http"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/cors"
+	"github.com/gofiber/fiber/v3/middleware/helmet"
+	"github.com/gofiber/fiber/v3/middleware/limiter"
 
+	"matrix-api/internal/auth"
 	"matrix-api/internal/config"
+	"matrix-api/internal/statistics"
 )
 
 // serviceName identifica al servicio en respuestas y logs.
 const serviceName = "matrix-api"
 
-// NewApp construye la aplicación Fiber con sus rutas.
+// StatisticsService es lo que matrix-api necesita de statistics-api.
+// Es una interfaz para poder simular Node en las pruebas.
+type StatisticsService interface {
+	Compute(ctx context.Context, requestID string, matrices []statistics.NamedMatrix) (json.RawMessage, error)
+	Ready(ctx context.Context) error
+}
+
+// Deps son las piezas externas que la API recibe ya construidas.
+type Deps struct {
+	Auth       *auth.Issuer
+	Statistics StatisticsService
+}
+
+// NewApp construye la aplicación Fiber con sus rutas y middlewares.
 // Se separa de main para poder probarla con app.Test sin abrir un puerto.
-func NewApp(cfg config.Config, logger *slog.Logger) *fiber.App {
+func NewApp(cfg config.Config, logger *slog.Logger, deps Deps) *fiber.App {
 	app := fiber.New(fiber.Config{
 		AppName:      serviceName,
 		BodyLimit:    1 << 20, // 1 MiB: una matriz de 100x100 cabe con holgura
@@ -25,14 +46,37 @@ func NewApp(cfg config.Config, logger *slog.Logger) *fiber.App {
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: cfg.StatisticsTimeout + 20*time.Second,
 		IdleTimeout:  60 * time.Second,
+		// Render pone un proxy delante (IP privada). Sin esto, el rate limit
+		// vería a todos los clientes con la IP del proxy.
+		TrustProxy:       true,
+		TrustProxyConfig: fiber.TrustProxyConfig{Private: true, Loopback: true},
+		ProxyHeader:      fiber.HeaderXForwardedFor,
 	})
 
-	app.Get("/health", health)
+	app.Use(requestID(), requestLogger(logger), helmet.New())
+	// cors.New sin orígenes permitiría "*", así que solo se monta si hay lista.
+	if len(cfg.AllowedOrigins) > 0 {
+		app.Use(cors.New(cors.Config{
+			AllowOrigins:  cfg.AllowedOrigins,
+			AllowMethods:  []string{fiber.MethodGet, fiber.MethodPost, fiber.MethodOptions},
+			AllowHeaders:  []string{fiber.HeaderAuthorization, fiber.HeaderContentType, fiber.HeaderXRequestID},
+			ExposeHeaders: []string{fiber.HeaderXRequestID},
+			MaxAge:        600,
+		}))
+	}
 
-	matrices := matrixHandlers{maxDimension: cfg.MaxDimension}
+	app.Get("/health", health)
+	app.Get("/ready", ready(deps.Statistics))
+
 	api := app.Group("/api/v1")
-	api.Post("/matrices/qr", matrices.factorize)
-	api.Post("/matrices/rotate", matrices.rotate)
+
+	tokens := tokenHandler{issuer: deps.Auth, username: cfg.DemoUsername, password: cfg.DemoPassword}
+	api.Post("/auth/token", rateLimit(10), tokens.issue)
+
+	matrices := matrixHandlers{maxDimension: cfg.MaxDimension, statistics: deps.Statistics}
+	protected := api.Group("/matrices", rateLimit(60), requireAuth(deps.Auth))
+	protected.Post("/qr", matrices.factorize)
+	protected.Post("/rotate", matrices.rotate)
 
 	return app
 }
@@ -40,4 +84,26 @@ func NewApp(cfg config.Config, logger *slog.Logger) *fiber.App {
 // health responde si el proceso está vivo. No depende de servicios externos.
 func health(c fiber.Ctx) error {
 	return c.JSON(fiber.Map{"status": "ok", "service": serviceName})
+}
+
+// ready responde si el servicio puede atender peticiones completas,
+// es decir, si statistics-api también responde.
+func ready(stats StatisticsService) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		if stats == nil || stats.Ready(c.Context()) != nil {
+			return newProblem(http.StatusServiceUnavailable, "statistics-api no responde")
+		}
+		return c.JSON(fiber.Map{"status": "ready", "service": serviceName})
+	}
+}
+
+// rateLimit limita peticiones por IP y por minuto, con respuesta RFC 9457.
+func rateLimit(perMinute int) fiber.Handler {
+	return limiter.New(limiter.Config{
+		Max:        perMinute,
+		Expiration: time.Minute,
+		LimitReached: func(fiber.Ctx) error {
+			return newProblem(http.StatusTooManyRequests, "demasiadas peticiones, espera un momento")
+		},
+	})
 }

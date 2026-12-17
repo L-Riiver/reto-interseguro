@@ -42,7 +42,7 @@ func errorHandler(logger *slog.Logger) fiber.ErrorHandler {
 		case errors.As(err, &fiberErr):
 			problem = newProblem(fiberErr.Code, fiberDetail(c, fiberErr))
 		default:
-			logger.Error("error no controlado", "error", err, "method", c.Method(), "path", c.Path())
+			logger.Error("error no controlado", "error", err, "method", c.Method(), "path", c.Path(), "requestId", requestIDFrom(c))
 			problem = newProblem(http.StatusInternalServerError, "ocurrió un error inesperado")
 		}
 
@@ -63,5 +63,19 @@ func fiberDetail(c fiber.Ctx, err *fiber.Error) string {
 		return "el body supera el límite de 1 MiB"
 	default:
 		return err.Message
+	}
+}
+
+// statusOf da el código HTTP que errorHandler usará para err.
+func statusOf(err error) int {
+	var problem *Problem
+	var fiberErr *fiber.Error
+	switch {
+	case errors.As(err, &problem):
+		return problem.Status
+	case errors.As(err, &fiberErr):
+		return fiberErr.Code
+	default:
+		return http.StatusInternalServerError
 	}
 }

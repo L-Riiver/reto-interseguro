@@ -54,7 +54,15 @@ function formatPath(path: PropertyKey[]): string {
   }, '');
 }
 
-function buildProblem(
+/**
+ * Construye un cuerpo de error RFC 9457 usando el título HTTP estándar del código.
+ *
+ * @param status Código HTTP del error.
+ * @param detail Mensaje legible en español sin detalles internos.
+ * @param instance Ruta de la petición que falló.
+ * @param errors Lista opcional de errores por campo.
+ */
+export function buildProblem(
   status: number,
   detail: string,
   instance: string,
@@ -73,13 +81,14 @@ function buildProblem(
   return problem;
 }
 
-function send(res: Response, problem: Problem): void {
+/** Envía un error RFC 9457 con Content-Type application/problem+json. */
+export function sendProblem(res: Response, problem: Problem): void {
   res.status(problem.status).type('application/problem+json').json(problem);
 }
 
 /** Respuesta 404 para rutas que no existen. */
 export const notFoundHandler: RequestHandler = (req, res) => {
-  send(res, buildProblem(404, `La ruta ${req.method} ${req.path} no existe`, req.path));
+  sendProblem(res, buildProblem(404, `La ruta ${req.method} ${req.path} no existe`, req.path));
 };
 
 /** Identifica los errores que body-parser deja en `type` (parse fallido, body grande). */
@@ -124,12 +133,19 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
   }
   const problem = toProblem(err, req);
   if (problem) {
-    send(res, problem);
+    sendProblem(res, problem);
     return;
   }
   const error = err instanceof Error ? err : new Error(String(err));
+  const requestId = typeof res.locals.requestId === 'string' ? res.locals.requestId : undefined;
   console.error(
-    JSON.stringify({ level: 'error', msg: 'error no controlado', error: error.message, stack: error.stack }),
+    JSON.stringify({
+      level: 'error',
+      msg: 'error no controlado',
+      requestId,
+      error: error.message,
+      stack: error.stack,
+    }),
   );
-  send(res, buildProblem(500, 'Ocurrió un error inesperado', req.path));
+  sendProblem(res, buildProblem(500, 'Ocurrió un error inesperado', req.path));
 };

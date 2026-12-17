@@ -12,7 +12,7 @@ import (
 )
 
 func TestHealth(t *testing.T) {
-	app := NewApp(config.Config{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	app := NewApp(config.Config{}, slog.New(slog.NewTextHandler(io.Discard, nil)), Deps{})
 
 	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/health", nil))
 	if err != nil {

@@ -12,8 +12,10 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
+	"matrix-api/internal/auth"
 	"matrix-api/internal/config"
 	"matrix-api/internal/httpapi"
+	"matrix-api/internal/statistics"
 )
 
 func main() {
@@ -25,7 +27,14 @@ func main() {
 		os.Exit(1)
 	}
 
-	app := httpapi.NewApp(cfg, logger)
+	issuer, err := auth.New(cfg.JWTPrivateKey, cfg.JWTPublicKey)
+	if err != nil {
+		logger.Error("claves JWT inválidas", "error", err)
+		os.Exit(1)
+	}
+	stats := statistics.New(cfg.StatisticsAPIURL, cfg.StatisticsTimeout, issuer.IssueService)
+
+	app := httpapi.NewApp(cfg, logger, httpapi.Deps{Auth: issuer, Statistics: stats})
 
 	// Render y Docker envían SIGTERM al reiniciar: se cierran las conexiones abiertas antes de salir.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -13,6 +14,7 @@ import (
 	"matrix-api/internal/matrix"
 	"matrix-api/internal/qr"
 	"matrix-api/internal/rotation"
+	"matrix-api/internal/statistics"
 )
 
 // errOutOfRange se usa cuando los valores son tan grandes que el resultado
@@ -23,6 +25,7 @@ const errOutOfRange = "los valores de la matriz son demasiado grandes: el result
 // matrixHandlers agrupa los endpoints de matrices y su configuración.
 type matrixHandlers struct {
 	maxDimension int
+	statistics   StatisticsService
 }
 
 // dimensions describe el tamaño de una matriz en las respuestas.
@@ -58,6 +61,8 @@ type qrResponse struct {
 	// omitzero: ausente si no se pidieron pasos (nil); [] si se pidieron y
 	// la matriz no necesitó rotaciones (ya era triangular superior).
 	Rotations []rotationStep `json:"rotations,omitzero"`
+	// Statistics es la respuesta de statistics-api sobre Q y R, sin cambios.
+	Statistics json.RawMessage `json:"statistics"`
 }
 
 // rotateResponse es la respuesta de POST /api/v1/matrices/rotate.
@@ -66,6 +71,8 @@ type rotateResponse struct {
 	Direction  string      `json:"direction"`
 	Dimensions dimensions  `json:"dimensions"`
 	Rotated    [][]float64 `json:"rotated"`
+	// Statistics es la respuesta de statistics-api sobre la matriz rotada.
+	Statistics json.RawMessage `json:"statistics"`
 }
 
 // factorize maneja POST /api/v1/matrices/qr.
@@ -96,13 +103,20 @@ func (h matrixHandlers) factorize(c fiber.Ctx) error {
 		return newProblem(http.StatusUnprocessableEntity, errOutOfRange)
 	}
 
+	q, r := result.Q.ToRows(), result.R.ToRows()
+	stats, err := h.fetchStatistics(c, []statistics.NamedMatrix{{Name: "Q", Values: q}, {Name: "R", Values: r}})
+	if err != nil {
+		return err
+	}
+
 	response := qrResponse{
 		Dimensions: dimensions{Rows: a.Rows, Columns: a.Cols},
 		Method:     "givens",
 		Mode:       mode,
-		Q:          result.Q.ToRows(),
-		R:          result.R.ToRows(),
+		Q:          q,
+		R:          r,
 		Checks:     qrChecks{ReconstructionError: checks.ReconstructionError, OrthogonalityError: checks.OrthogonalityError},
+		Statistics: stats,
 	}
 	if includeSteps {
 		response.Rotations = toRotationSteps(result.Rotations)
@@ -132,12 +146,38 @@ func (h matrixHandlers) rotate(c fiber.Ctx) error {
 		return newProblem(http.StatusBadRequest, err.Error())
 	}
 
+	values := rotated.ToRows()
+	stats, err := h.fetchStatistics(c, []statistics.NamedMatrix{{Name: "rotated", Values: values}})
+	if err != nil {
+		return err
+	}
+
 	return c.JSON(rotateResponse{
 		Degrees:    degrees,
 		Direction:  "clockwise",
 		Dimensions: dimensions{Rows: rotated.Rows, Columns: rotated.Cols},
-		Rotated:    rotated.ToRows(),
+		Rotated:    values,
+		Statistics: stats,
 	})
+}
+
+// fetchStatistics pide las estadísticas a statistics-api y traduce sus fallos:
+// 504 si no respondió a tiempo, 502 si falló o no se pudo contactar.
+func (h matrixHandlers) fetchStatistics(c fiber.Ctx, matrices []statistics.NamedMatrix) (json.RawMessage, error) {
+	if h.statistics == nil {
+		return nil, newProblem(http.StatusBadGateway, statistics.ErrUnavailable.Error())
+	}
+	stats, err := h.statistics.Compute(c.Context(), requestIDFrom(c), matrices)
+	switch {
+	case err == nil:
+		return stats, nil
+	case errors.Is(err, statistics.ErrTimeout):
+		return nil, newProblem(http.StatusGatewayTimeout, statistics.ErrTimeout.Error())
+	case errors.Is(err, statistics.ErrUnavailable):
+		return nil, newProblem(http.StatusBadGateway, statistics.ErrUnavailable.Error())
+	default:
+		return nil, err
+	}
 }
 
 // readMatrix exige JSON, lee la matriz y traduce sus errores a códigos HTTP:

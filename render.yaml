@@ -13,6 +13,12 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      # Misma JWT_PUBLIC_KEY que matrix-api, en una línea con \n (scripts/generate-keys.mjs)
+      - key: JWT_PUBLIC_KEY
+        sync: false
+      # URL del frontend en Render, por ejemplo https://matrix-frontend-xxxx.onrender.com
+      - key: ALLOWED_ORIGINS
+        sync: false
 
   - type: web
     name: matrix-api
@@ -29,3 +35,14 @@ services:
         sync: false
       - key: STATISTICS_TIMEOUT_MS
         value: "10000"
+      - key: JWT_PRIVATE_KEY
+        sync: false
+      - key: JWT_PUBLIC_KEY
+        sync: false
+      - key: DEMO_USERNAME
+        value: demo
+      - key: DEMO_PASSWORD
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+
