@@ -2,13 +2,16 @@
  * Decide si una matriz es diagonal a partir de dos acumulados que ya se
  * calcularon al recorrerla. Así computeStatistics no necesita una segunda pasada.
  *
- * El umbral es relativo (tolerance * max(1, maxAbs)): una matriz con valores
- * enormes tolera más ruido absoluto, y una con valores pequeños no se vuelve
- * "diagonal" por error. La matriz cero cumple siempre.
+ * La fórmula `maxOff <= tolerance * max(1, maxAbs)` escala el umbral en matrices
+ * grandes y fija un piso absoluto igual a `tolerance`. Ese piso absorbe el ruido
+ * de punto flotante en matrices cercanas a cero (como la salida de una QR), pero
+ * implica un compromiso: una matriz cuyos valores sean todos menores o iguales a
+ * `tolerance` (por ejemplo, todos `1e-10` con tolerancia `1e-9`) se considera
+ * diagonal. La matriz cero cumple siempre.
  *
  * @param maxOffDiagonalAbs Mayor valor absoluto entre los elementos con i distinto de j.
  * @param maxAbs Mayor valor absoluto de toda la matriz.
- * @param tolerance Tolerancia relativa positiva.
+ * @param tolerance Tolerancia positiva (relativa sobre maxAbs, con piso absoluto en 1).
  */
 export function isDiagonalFromAbs(
   maxOffDiagonalAbs: number,

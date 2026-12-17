@@ -1,4 +1,5 @@
-import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
+import { STATUS_CODES } from 'node:http';
+import type { ErrorRequestHandler, Request, RequestHandler, Response } from 'express';
 import type { ZodError } from 'zod';
 
 /** Detalle de un campo inválido dentro de un problema de validación. */
@@ -13,6 +14,7 @@ export interface Problem {
   title: string;
   status: number;
   detail: string;
+  instance: string;
   errors?: FieldError[];
 }
 
@@ -28,6 +30,22 @@ export class ValidationError extends Error {
   }
 }
 
+/** Error cuando el cálculo desborda el rango finito de punto flotante. */
+export class OutOfRangeError extends Error {
+  constructor(
+    message = 'Los valores son demasiado grandes: la suma desborda el rango de número de punto flotante',
+  ) {
+    super(message);
+  }
+}
+
+/** Error cuando la petición no envía el Content-Type esperado. */
+export class UnsupportedMediaTypeError extends Error {
+  constructor(message = 'Content-Type debe ser application/json') {
+    super(message);
+  }
+}
+
 /** Convierte ['matrices', 0, 'values'] en "matrices[0].values". */
 function formatPath(path: PropertyKey[]): string {
   return path.reduce<string>((acc, key) => {
@@ -36,18 +54,32 @@ function formatPath(path: PropertyKey[]): string {
   }, '');
 }
 
+function buildProblem(
+  status: number,
+  detail: string,
+  instance: string,
+  errors?: FieldError[],
+): Problem {
+  const problem: Problem = {
+    type: 'about:blank',
+    title: STATUS_CODES[status] ?? 'Error',
+    status,
+    detail,
+    instance,
+  };
+  if (errors !== undefined) {
+    problem.errors = errors;
+  }
+  return problem;
+}
+
 function send(res: Response, problem: Problem): void {
   res.status(problem.status).type('application/problem+json').json(problem);
 }
 
 /** Respuesta 404 para rutas que no existen. */
 export const notFoundHandler: RequestHandler = (req, res) => {
-  send(res, {
-    type: 'about:blank',
-    title: 'No encontrado',
-    status: 404,
-    detail: `La ruta ${req.method} ${req.path} no existe`,
-  });
+  send(res, buildProblem(404, `La ruta ${req.method} ${req.path} no existe`, req.path));
 };
 
 /** Identifica los errores que body-parser deja en `type` (parse fallido, body grande). */
@@ -59,32 +91,23 @@ function bodyParserType(err: unknown): string | undefined {
   return undefined;
 }
 
-function toProblem(err: unknown): Problem | undefined {
+function toProblem(err: unknown, req: Request): Problem | undefined {
   if (err instanceof ValidationError) {
-    return {
-      type: 'about:blank',
-      title: 'Datos inválidos',
-      status: 422,
-      detail: 'El cuerpo no cumple las reglas de validación',
-      errors: err.issues,
-    };
+    return buildProblem(422, 'El cuerpo no cumple las reglas de validación', req.path, err.issues);
+  }
+  if (err instanceof OutOfRangeError) {
+    return buildProblem(422, err.message, req.path);
+  }
+  if (err instanceof UnsupportedMediaTypeError) {
+    return buildProblem(415, err.message, req.path);
   }
   const type = bodyParserType(err);
   if (type === 'entity.too.large') {
-    return {
-      type: 'about:blank',
-      title: 'Cuerpo demasiado grande',
-      status: 413,
-      detail: 'El cuerpo de la petición supera el límite permitido',
-    };
+    return buildProblem(413, 'El cuerpo de la petición supera el límite permitido', req.path);
   }
-  if (type === 'entity.parse.failed' || err instanceof SyntaxError) {
-    return {
-      type: 'about:blank',
-      title: 'JSON malformado',
-      status: 400,
-      detail: 'El cuerpo no es un JSON válido',
-    };
+  // Solo los errores de parseo del cuerpo son 400; otros SyntaxError internos deben ser 500.
+  if (type === 'entity.parse.failed') {
+    return buildProblem(400, 'El cuerpo no es un JSON válido', req.path);
   }
   return undefined;
 }
@@ -94,12 +117,12 @@ function toProblem(err: unknown): Problem | undefined {
  * problema 4xx; cualquier otro responde 500 genérico, sin stack ni detalles
  * internos, y se registra en JSON para poder investigarlo en los logs.
  */
-export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
+export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
   if (res.headersSent) {
     next(err);
     return;
   }
-  const problem = toProblem(err);
+  const problem = toProblem(err, req);
   if (problem) {
     send(res, problem);
     return;
@@ -108,10 +131,5 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
   console.error(
     JSON.stringify({ level: 'error', msg: 'error no controlado', error: error.message, stack: error.stack }),
   );
-  send(res, {
-    type: 'about:blank',
-    title: 'Error interno',
-    status: 500,
-    detail: 'Ocurrió un error inesperado',
-  });
+  send(res, buildProblem(500, 'Ocurrió un error inesperado', req.path));
 };

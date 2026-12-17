@@ -1,24 +1,46 @@
 /** Configuración del servicio, leída solo de variables de entorno. */
 export interface Config {
+  /** Puerto TCP en el que escucha el servidor HTTP. */
+  port: number;
   /** Tolerancia relativa para decidir si una matriz es diagonal. */
   diagonalTolerance: number;
 }
 
+/** Puerto HTTP por defecto cuando PORT no está definido. */
+export const DEFAULT_PORT = 3000;
+
 /** Tolerancia por defecto: suficiente para el ruido de punto flotante de una QR. */
 export const DEFAULT_DIAGONAL_TOLERANCE = 1e-9;
 
-/**
- * Lee la configuración del entorno. Falla al arrancar si el valor es inválido,
- * para no servir resultados con una tolerancia absurda sin que nadie se entere.
- */
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const raw = env.DIAGONAL_TOLERANCE;
+function parsePort(raw: string | undefined): number {
   if (raw === undefined || raw.trim() === '') {
-    return { diagonalTolerance: DEFAULT_DIAGONAL_TOLERANCE };
+    return DEFAULT_PORT;
+  }
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1 || value > 65535) {
+    throw new Error('PORT debe ser un entero entre 1 y 65535');
+  }
+  return value;
+}
+
+function parseDiagonalTolerance(raw: string | undefined): number {
+  if (raw === undefined || raw.trim() === '') {
+    return DEFAULT_DIAGONAL_TOLERANCE;
   }
   const value = Number(raw);
   if (!Number.isFinite(value) || value <= 0) {
     throw new Error('DIAGONAL_TOLERANCE debe ser un número positivo');
   }
-  return { diagonalTolerance: value };
+  return value;
+}
+
+/**
+ * Lee la configuración del entorno. Falla al arrancar si algún valor es inválido,
+ * para no servir resultados con una configuración absurda sin que nadie se entere.
+ */
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  return {
+    port: parsePort(env.PORT),
+    diagonalTolerance: parseDiagonalTolerance(env.DIAGONAL_TOLERANCE),
+  };
 }

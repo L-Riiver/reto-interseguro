@@ -21,7 +21,7 @@ const values = z
     error: 'Todas las filas deben tener el mismo largo',
   });
 
-const matrix = z.object(
+const matrix = z.strictObject(
   {
     name: z
       .string({ error: 'name debe ser texto' })
@@ -32,7 +32,7 @@ const matrix = z.object(
 );
 
 /** Esquema del cuerpo de POST /api/v1/statistics. */
-export const statisticsBodySchema = z.object(
+export const statisticsBodySchema = z.strictObject(
   {
     matrices: z
       .array(matrix, { error: 'matrices debe ser un arreglo' })

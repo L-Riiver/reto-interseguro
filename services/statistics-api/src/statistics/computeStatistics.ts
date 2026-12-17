@@ -120,3 +120,20 @@ export function computeStatistics(
     diagonalMatrices,
   };
 }
+
+function isFiniteBasic(stats: BasicStatistics): boolean {
+  return (
+    Number.isFinite(stats.max) &&
+    Number.isFinite(stats.min) &&
+    Number.isFinite(stats.sum) &&
+    Number.isFinite(stats.average)
+  );
+}
+
+/**
+ * Comprueba que todas las estadísticas calculadas sean finitas.
+ * Aunque cada entrada sea finita, su suma puede desbordar a Infinity o NaN.
+ */
+export function hasFiniteStatistics(stats: StatisticsResult): boolean {
+  return isFiniteBasic(stats.global) && stats.byMatrix.every(isFiniteBasic);
+}
