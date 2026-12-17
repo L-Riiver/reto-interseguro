@@ -9,7 +9,9 @@ Estado vivo del proyecto. Todo agente lo lee al empezar y lo actualiza al termin
 
 ## Siguiente paso
 
-Fase 3: cliente Go hacia Node (timeout, 502 y 504, `X-Request-Id`) para que `/api/v1/matrices/qr` y `/rotate` devuelvan `statistics`; luego JWT. Las pruebas van después, en la fase de pruebas, con el módulo completo.
+1. **Revisar el frontend en el navegador** (`frontend/`, construido por Gemini, compila con `npm run build` pero nadie lo vio todavía): `docker compose up --build`, luego `cd frontend && npm ci && npm run dev` y abrir http://localhost:5173. Probar login, QR con paso a paso, rotación, panel de estadísticas directo y errores. Pulir lo que haga falta.
+2. **Render (Patrick)**: cargar los secretos (ver Bloqueos), aplicar el Blueprint para crear `matrix-frontend` y poner su URL en `ALLOWED_ORIGINS` de ambos servicios.
+3. Fase de pruebas con el módulo completo (lista abajo).
 
 ## Bloqueos
 
@@ -84,3 +86,4 @@ Una línea por sesión: fecha, PC o agente, qué se hizo, qué quedó pendiente.
 - 17/12 17:05, Claude Code: revisión de la fase 1 con los criterios de Patrick; ajustes D9 aplicados, build y vet limpios, sin pruebas nuevas.
 - 17/12 18:10, Claude Code + Gemini (agy, gemini-4-neon): revisión externa del proyecto; Go corregido por Claude, Node por Gemini, diff revisado; typecheck, build, vet y humo con compose correctos.
 - 17/12 19:00, Claude Code + Gemini (agy): fase 3 implementada y probada con compose; frontend en curso con Gemini (gemini-4-neon-xhigh), subido a medias para continuar en otra PC.
+- 17/12 19:20, Gemini (agy) terminó el frontend: compila y tipa sin errores; falta revisarlo en el navegador. CI arreglada (la prueba de /health de Node necesitaba config).

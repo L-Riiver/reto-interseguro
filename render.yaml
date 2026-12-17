@@ -46,3 +46,15 @@ services:
       - key: ALLOWED_ORIGINS
         sync: false
 
+  # Frontend estático (Vite). Las URLs de las APIs se fijan al compilar.
+  - type: web
+    name: matrix-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_MATRIX_API_URL
+        value: https://matrix-api-l128.onrender.com
+      - key: VITE_STATISTICS_API_URL
+        value: https://statistics-api-782p.onrender.com
