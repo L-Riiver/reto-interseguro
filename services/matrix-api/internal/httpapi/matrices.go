@@ -1,0 +1,170 @@
+package httpapi
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/gofiber/fiber/v3"
+
+	"matrix-api/internal/matrix"
+	"matrix-api/internal/qr"
+	"matrix-api/internal/rotation"
+)
+
+// matrixHandlers agrupa los endpoints de matrices y su configuración.
+type matrixHandlers struct {
+	maxDimension int
+}
+
+// dimensions describe el tamaño de una matriz en las respuestas.
+type dimensions struct {
+	Rows    int `json:"rows"`
+	Columns int `json:"columns"`
+}
+
+// rotationStep es una rotación de Givens tal como se expone en la API.
+type rotationStep struct {
+	PivotRow  int         `json:"pivotRow"`
+	TargetRow int         `json:"targetRow"`
+	Column    int         `json:"column"`
+	C         float64     `json:"c"`
+	S         float64     `json:"s"`
+	R         [][]float64 `json:"r"`
+}
+
+// qrChecks expone qr.Checks con nombres JSON.
+type qrChecks struct {
+	ReconstructionError float64 `json:"reconstructionError"`
+	OrthogonalityError  float64 `json:"orthogonalityError"`
+}
+
+// qrResponse es la respuesta de POST /api/v1/matrices/qr.
+type qrResponse struct {
+	Dimensions dimensions     `json:"dimensions"`
+	Method     string         `json:"method"`
+	Mode       string         `json:"mode"`
+	Q          [][]float64    `json:"q"`
+	R          [][]float64    `json:"r"`
+	Checks     qrChecks       `json:"checks"`
+	Rotations  []rotationStep `json:"rotations,omitempty"`
+}
+
+// rotateResponse es la respuesta de POST /api/v1/matrices/rotate.
+type rotateResponse struct {
+	Degrees    int         `json:"degrees"`
+	Direction  string      `json:"direction"`
+	Dimensions dimensions  `json:"dimensions"`
+	Rotated    [][]float64 `json:"rotated"`
+}
+
+// factorize maneja POST /api/v1/matrices/qr.
+// Query: mode=full|reduced (por defecto full), includeSteps=true|false.
+func (h matrixHandlers) factorize(c fiber.Ctx) error {
+	mode := c.Query("mode", "full")
+	if mode != "full" && mode != "reduced" {
+		return newProblem(http.StatusBadRequest, `mode debe ser "full" o "reduced"`)
+	}
+	includeSteps, err := boolQuery(c, "includeSteps")
+	if err != nil {
+		return err
+	}
+
+	a, err := h.readMatrix(c)
+	if err != nil {
+		return err
+	}
+
+	result := qr.Factorize(a, qr.Options{Reduced: mode == "reduced", RecordSteps: includeSteps})
+	checks := qr.Verify(a, result)
+
+	return c.JSON(qrResponse{
+		Dimensions: dimensions{Rows: a.Rows, Columns: a.Cols},
+		Method:     "givens",
+		Mode:       mode,
+		Q:          result.Q.ToRows(),
+		R:          result.R.ToRows(),
+		Checks:     qrChecks{ReconstructionError: checks.ReconstructionError, OrthogonalityError: checks.OrthogonalityError},
+		Rotations:  toRotationSteps(result.Rotations),
+	})
+}
+
+// rotate maneja POST /api/v1/matrices/rotate.
+// Query: degrees=90|180|270 en sentido horario (por defecto 90).
+func (h matrixHandlers) rotate(c fiber.Ctx) error {
+	degrees := rotation.DefaultDegrees
+	if raw := c.Query("degrees"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil {
+			return newProblem(http.StatusBadRequest, "degrees debe ser 90, 180 o 270")
+		}
+		degrees = parsed
+	}
+
+	a, err := h.readMatrix(c)
+	if err != nil {
+		return err
+	}
+
+	rotated, err := rotation.Rotate(a, degrees)
+	if err != nil {
+		return newProblem(http.StatusBadRequest, err.Error())
+	}
+
+	return c.JSON(rotateResponse{
+		Degrees:    degrees,
+		Direction:  "clockwise",
+		Dimensions: dimensions{Rows: rotated.Rows, Columns: rotated.Cols},
+		Rotated:    rotated.ToRows(),
+	})
+}
+
+// readMatrix exige JSON, lee la matriz y traduce sus errores a códigos HTTP:
+// 415 si no es JSON, 400 si el JSON no tiene la forma esperada, 422 si la matriz no es válida.
+func (h matrixHandlers) readMatrix(c fiber.Ctx) (matrix.Matrix, error) {
+	contentType := strings.ToLower(c.Get(fiber.HeaderContentType))
+	if !strings.HasPrefix(contentType, fiber.MIMEApplicationJSON) {
+		return matrix.Matrix{}, newProblem(http.StatusUnsupportedMediaType, "el body debe ser application/json")
+	}
+
+	a, err := matrix.Parse(c.Body(), h.maxDimension)
+	var validationErr *matrix.ValidationError
+	switch {
+	case err == nil:
+		return a, nil
+	case errors.As(err, &validationErr):
+		return matrix.Matrix{}, newProblem(http.StatusUnprocessableEntity, validationErr.Reason)
+	case errors.Is(err, matrix.ErrMalformed):
+		return matrix.Matrix{}, newProblem(http.StatusBadRequest, err.Error())
+	default:
+		return matrix.Matrix{}, err
+	}
+}
+
+// boolQuery lee un parámetro booleano opcional; ausente equivale a false.
+func boolQuery(c fiber.Ctx, key string) (bool, error) {
+	raw := c.Query(key)
+	if raw == "" {
+		return false, nil
+	}
+	value, err := strconv.ParseBool(raw)
+	if err != nil {
+		return false, newProblem(http.StatusBadRequest, key+" debe ser true o false")
+	}
+	return value, nil
+}
+
+func toRotationSteps(rotations []qr.Rotation) []rotationStep {
+	if len(rotations) == 0 {
+		return nil
+	}
+	steps := make([]rotationStep, len(rotations))
+	for i, rot := range rotations {
+		steps[i] = rotationStep{
+			PivotRow: rot.Pivot, TargetRow: rot.Target, Column: rot.Column,
+			C: rot.C, S: rot.S, R: rot.RAfter.ToRows(),
+		}
+	}
+	return steps
+}

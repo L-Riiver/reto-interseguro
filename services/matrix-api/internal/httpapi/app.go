@@ -16,13 +16,18 @@ const serviceName = "matrix-api"
 // Se separa de main para poder probarla con app.Test sin abrir un puerto.
 func NewApp(cfg config.Config, logger *slog.Logger) *fiber.App {
 	app := fiber.New(fiber.Config{
-		AppName:   serviceName,
-		BodyLimit: 1 << 20, // 1 MiB: una matriz de 100x100 cabe con holgura
+		AppName:      serviceName,
+		BodyLimit:    1 << 20, // 1 MiB: una matriz de 100x100 cabe con holgura
+		ErrorHandler: errorHandler(logger),
 	})
 
 	app.Get("/health", health)
 
-	logger.Debug("rutas registradas", "statisticsApiUrl", cfg.StatisticsAPIURL)
+	matrices := matrixHandlers{maxDimension: cfg.MaxDimension}
+	api := app.Group("/api/v1")
+	api.Post("/matrices/qr", matrices.factorize)
+	api.Post("/matrices/rotate", matrices.rotate)
+
 	return app
 }
 
