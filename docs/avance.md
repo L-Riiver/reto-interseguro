@@ -11,6 +11,10 @@ Estado vivo del proyecto. Todo agente lo lee al empezar y lo actualiza al termin
 
 Fase 1: implementar QR por Givens en `services/matrix-api/internal/qr` con sus pruebas (ver especificación 2.1 y 5).
 
+## Bloqueos
+
+- Render: crear el Blueprint desde el panel (lo hace Patrick). Luego poner `STATISTICS_API_URL` en matrix-api.
+
 ## Fases
 
 ### Fase 0. Base (hecha)
@@ -19,7 +23,8 @@ Fase 1: implementar QR por Givens en `services/matrix-api/internal/qr` con sus p
 - [x] statistics-api: Express 5 + TypeScript nativo, `/health`, prueba, Dockerfile
 - [x] `docker-compose.yml`, `render.yaml`, CI en GitHub Actions
 - [x] AGENTS.md, CLAUDE.md, GEMINI.md, skills y agentes de revisión
-- [ ] Repo en GitHub y primer despliegue en Render (pasos en `.agents/skills/desplegar-render/SKILL.md`)
+- [x] Repo privado en GitHub: https://github.com/L-Riiver/reto-interseguro (notas en `L-Riiver/reto-interseguro-notas`, privado)
+- [ ] Primer despliegue en Render (pasos en `.agents/skills/desplegar-render/SKILL.md`)
 
 ### Fase 1. Núcleo Go (P0)
 - [ ] `internal/matrix`: tipo Matrix, parseo de `{"matrix": ...}` y de array desnudo, validación
@@ -52,3 +57,4 @@ Fase 1: implementar QR por Givens en `services/matrix-api/internal/qr` con sus p
 Una línea por sesión: fecha, PC o agente, qué se hizo, qué quedó pendiente.
 
 - 17/12 15:50, Claude Code (PC del trabajo): fase 0 completa en local; pruebas de ambos servicios en verde.
+- 17/12 16:10, Claude Code: repos privados creados y subidos; commits con correo noreply de GitHub.
