@@ -9,7 +9,7 @@ Estado vivo del proyecto. Todo agente lo lee al empezar y lo actualiza al termin
 
 ## Siguiente paso
 
-1. **Fase de pruebas** con el módulo completo (lista abajo). Es lo único P0 sin hacer.
+1. **Fase de pruebas**: Givens listo; siguen rotación, parseo y handlers de Go, estadísticas y rutas de Node, e integración Go → Node (lista abajo). Es lo único P0 sin hacer.
 2. Frontend rediseñado con el diseño de Stitch (`docs/diseno/stitch/`, paleta Interseguro, sin textos técnicos). Build correcto y login revisado en local; falta revisar en el navegador las pantallas con sesión iniciada (QR, paso a paso, estadísticas).
 3. README completo y `docs/decisiones.md` completo.
 
@@ -60,7 +60,7 @@ Segunda revisión, con Gemini vía `agy`: 10 hallazgos verificados y aplicados (
 - [x] helmet, rate limit, CORS por `ALLOWED_ORIGINS`
 
 ### Fase de pruebas (P0, con el módulo completo y prompts precisos)
-- [ ] Go: tabla de casos de Givens (1x1, 1xn, mx1, cuadrada, alta, ancha, cero, rango deficiente, valores 1e150, ya triangular), propiedades Q·R ≈ A, QᵀQ ≈ I, R triangular con ceros exactos, diagonal de R ≥ 0, oráculo gonum
+- [x] Go: tabla de casos de Givens (1x1, 1xn, mx1, cuadrada, alta, ancha, cero, rango deficiente, valores 1e150, ya triangular), propiedades Q·R ≈ A, QᵀQ ≈ I, R triangular con ceros exactos, diagonal de R ≥ 0, oráculo gonum (`internal/qr/givens_test.go`)
 - [ ] Go: rotación (2x3 → 3x2, cuatro giros de 90 = original), parseo y validación, handlers con `app.Test`
 - [ ] Node: estadísticas (negativos, un elemento, varias matrices, precisión de la suma, diagonal en cuadradas, rectangulares, cero y ruido 1e-17), rutas con supertest
 - [ ] Integración Go → Node con `httptest.Server` (ok, 500, timeout) y JWT
@@ -73,6 +73,15 @@ Segunda revisión, con Gemini vía `agy`: 10 hallazgos verificados y aplicados (
 - [x] Frontend (Vite + React + TS) que consume ambas APIs, paso a paso de Givens: https://matrix-frontend-7ug8.onrender.com
 - [ ] OpenAPI 3.1 de ambos servicios
 - [ ] `/ready`, fuzzing, benchmarks, `mode=reduced`, smoke test en CI
+
+## Pendientes de decisión (pruebas de Givens)
+
+Comportamientos de `internal/qr` que el código tiene pero la especificación no fija. No se prueban hasta decidir.
+
+1. **`-0` en R antes de serializar**: `normalizeSigns` invierte la fila entera, así que los ceros bajo la diagonal quedan como `-0` (por ejemplo `[[1,0],[0,-1]]`), y una entrada `-0` deja la diagonal en `-0`. D9 lo limpia en `matrix.ToRows`. Falta decidir si `qr` debe devolver `+0`. Hoy se prueba `== 0` en `qr` y ausencia de `-0` tras `ToRows`.
+2. **Error por desborde y límite 10x10**: `Factorize` no devuelve error y `MaxStepsDimension` dice que el paquete no lo impone; ambos los resuelve `httpapi/matrices.go` (422). Las pruebas de 11x11 y del 422 pertenecen a `httpapi`. Falta decidir si se mantiene así.
+3. **Umbral de desborde**: "cerca de 1.7e308" no es un valor exacto; `[[1e308],[1e308]]` no desborda (R = 1.41e308), `[[1.7e308],[1.7e308]]` sí. Con desborde, Q y R salen en ceros finitos y solo `ReconstructionError` (NaN) lo delata.
+4. **Rango deficiente**: la diagonal puede quedar en un residuo (2.2e-16) en lugar de 0 exacto, y las columnas extra de Q (m > n) no son únicas. Solo se prueban las invariantes.
 
 ## Bitácora
 
@@ -90,3 +99,4 @@ Una línea por sesión: fecha, PC o agente, qué se hizo, qué quedó pendiente.
 - 17/12 23:00, Claude Code + Gemini (agy, gemini-4-neon-high) + Sonnet (agy, revisión): frontend rediseñado según Stitch (tema claro Interseguro, sin nombres de servicios ni avisos técnicos); revisión con 9 hallazgos, 8 corregidos; build correcto. En esta PC no hay Docker ni Go, así que no se probó con sesión iniciada.
 - 17/12, Claude Code: sesión por inactividad (D12): `POST /api/v1/auth/refresh` en Go con pruebas y renovación por actividad en el frontend. Build del frontend correcto; Go sin compilar en esta PC (sin Go), lo valida la CI.
 - 17/12, Claude Code: la renovación cuenta también mover el ratón y el scroll, renueva sin esperar el minuto cuando faltan menos de 2 min, y el reloj solo aparece como aviso en esos 2 min. Probado en local con una API simulada.
+- 18/12, Claude Code: `internal/qr/givens_test.go` (QR-001 a QR-005: formas, casos especiales, invariantes, oráculo gonum, desborde y pasos 10x10). gonum v0.17.0 no estaba en `go.mod`: se agregó solo para pruebas. Verificado con mutaciones sobre una copia (6 de 6 detectadas). Quedan 4 pendientes de decisión arriba.
