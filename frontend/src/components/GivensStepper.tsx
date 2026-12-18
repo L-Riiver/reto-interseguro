@@ -79,6 +79,8 @@ export function GivensStepper({
   const [stepIndex, setStepIndex] = useState(0);
   const [strokeIndex, setStrokeIndex] = useState<WhiteboardStrokeIndex>(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  // Pausa pedida por el usuario: ni la voz ni la pizarra siguen hasta reanudar o navegar.
+  const [isPaused, setIsPaused] = useState(false);
   const [isFinished, setIsFinished] = useState(false);
   const [speedMode, setSpeedMode] = useState<SpeedMode>('learn');
   const [voiceEnabled, setVoiceEnabled] = useState(false);
@@ -121,6 +123,7 @@ export function GivensStepper({
     setStepIndex(0);
     setStrokeIndex(0);
     setIsPlaying(false);
+    setIsPaused(false);
     setIsFinished(false);
   }, [rotations, clearSpeechAdvanceTimer]);
 
@@ -133,6 +136,7 @@ export function GivensStepper({
     setStepIndex(0);
     setStrokeIndex(0);
     setIsFinished(false);
+    setIsPaused(false);
     setIsPlaying(true);
   }, [guidedPlayTrigger, totalSteps, clearSpeechAdvanceTimer]);
 
@@ -205,9 +209,17 @@ export function GivensStepper({
   }, [isActive, clearSpeechAdvanceTimer]);
 
   // Síntesis de voz en español: habla el trazo actual y, si está reproduciendo, espera a que termine.
+  // En pausa calla: este efecto se repite al cambiar isPlaying y, sin el control, releería la frase.
   useEffect(() => {
     clearSpeechAdvanceTimer();
-    if (!isActive || !voiceEnabled || !spanishVoice || totalSteps === 0 || !currentSpokenText) {
+    if (
+      !isActive ||
+      isPaused ||
+      !voiceEnabled ||
+      !spanishVoice ||
+      totalSteps === 0 ||
+      !currentSpokenText
+    ) {
       cancelActiveSpeech();
       return;
     }
@@ -254,6 +266,7 @@ export function GivensStepper({
     };
   }, [
     isActive,
+    isPaused,
     voiceEnabled,
     spanishVoice,
     totalSteps,
@@ -319,6 +332,7 @@ export function GivensStepper({
     cancelActiveSpeech();
     clearSpeechAdvanceTimer();
     setIsPlaying(false);
+    setIsPaused(false);
   }
 
   function goPrevRotation() {
@@ -403,6 +417,7 @@ export function GivensStepper({
   function togglePlay() {
     if (isPlaying) {
       stopPlayback();
+      setIsPaused(true);
       return;
     }
     const atEnd =
@@ -414,6 +429,7 @@ export function GivensStepper({
       setStrokeIndex(0);
     }
     setIsFinished(false);
+    setIsPaused(false);
     setIsPlaying(true);
   }
 
@@ -429,6 +445,7 @@ export function GivensStepper({
       clearSpeechAdvanceTimer();
       setVoiceEnabled(false);
     } else {
+      setIsPaused(false);
       setVoiceEnabled(true);
     }
   }
@@ -676,6 +693,7 @@ export function GivensStepper({
             stepMath={stepMath}
             activeStroke={strokeIndex}
             isFinished={isFinished}
+            isPaused={isPaused}
             initialMatrix={initialMatrix}
             qMatrix={qMatrix}
             rMatrix={rMatrix}

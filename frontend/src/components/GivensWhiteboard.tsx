@@ -21,6 +21,8 @@ interface GivensWhiteboardProps {
   stepMath: GivensStepMath;
   activeStroke: WhiteboardStrokeIndex;
   isFinished: boolean;
+  /** En pausa, la línea en curso se muestra completa y deja de escribirse. */
+  isPaused: boolean;
   initialMatrix: number[][];
   qMatrix: number[][];
   rMatrix: number[][];
@@ -247,6 +249,7 @@ export function GivensWhiteboard({
   stepMath,
   activeStroke,
   isFinished,
+  isPaused,
   initialMatrix,
   qMatrix,
   rMatrix,
@@ -657,7 +660,7 @@ export function GivensWhiteboard({
                 <p className="font-whiteboard mt-0.5 break-words text-xl leading-snug text-on-surface">
                   <HandwrittenTypewriter
                     text={stepMath.radiusEquation}
-                    animateNow={activeStroke === 1}
+                    animateNow={activeStroke === 1 && !isPaused}
                     reducedMotion={reducedMotion}
                   />
                 </p>
@@ -693,7 +696,7 @@ export function GivensWhiteboard({
                 <p className="font-whiteboard mt-0.5 whitespace-pre-wrap break-words text-xl leading-snug text-on-surface">
                   <HandwrittenTypewriter
                     text={stepMath.trigEquation}
-                    animateNow={activeStroke === 2}
+                    animateNow={activeStroke === 2 && !isPaused}
                     reducedMotion={reducedMotion}
                   />
                 </p>
@@ -734,7 +737,7 @@ export function GivensWhiteboard({
                   <p className="font-whiteboard text-xl leading-snug text-on-surface">
                     <HandwrittenTypewriter
                       text="Girar no cambia el tamaño, solo la dirección."
-                      animateNow={activeStroke === 3}
+                      animateNow={activeStroke === 3 && !isPaused}
                       reducedMotion={reducedMotion}
                     />
                   </p>
@@ -788,7 +791,7 @@ export function GivensWhiteboard({
                         F{stepMath.pivotRow + 1}&apos;:{' '}
                         <HandwrittenTypewriter
                           text={upd.pivotFormula}
-                          animateNow={activeStroke === 4 && idx === 0}
+                          animateNow={activeStroke === 4 && idx === 0 && !isPaused}
                           reducedMotion={reducedMotion}
                         />
                       </p>
@@ -800,7 +803,7 @@ export function GivensWhiteboard({
                         F{stepMath.targetRow + 1}&apos;:{' '}
                         <HandwrittenTypewriter
                           text={upd.targetFormula}
-                          animateNow={activeStroke === 4 && idx === 0}
+                          animateNow={activeStroke === 4 && idx === 0 && !isPaused}
                           reducedMotion={reducedMotion}
                         />
                       </p>
@@ -840,7 +843,7 @@ export function GivensWhiteboard({
               <p className="font-whiteboard text-xl leading-snug">
                 <HandwrittenTypewriter
                   text={`Listo: la posición [F${stepMath.targetRow + 1}, C${stepMath.column + 1}] ahora es 0.`}
-                  animateNow
+                  animateNow={!isPaused}
                   reducedMotion={reducedMotion}
                 />
               </p>
