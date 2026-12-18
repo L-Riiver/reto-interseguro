@@ -9,7 +9,7 @@ Estado vivo del proyecto. Todo agente lo lee al empezar y lo actualiza al termin
 
 ## Siguiente paso
 
-1. **Fase de pruebas**: Givens listo (ver resumen abajo). Siguen: rotación, resto de parseo y handlers de Go, y errores 400, 415, 502 y 504 de handlers. Node, JWT e integración Go → Node ya están completos. Es lo único P0 sin hacer.
+1. **Cierre de P0**: la fase de pruebas está completa (Go y Node; ver resumen abajo). Falta validar `docker compose build` (aquí no hay Docker; se tocaron `docker-compose.yml` y `.env.example`), completar README y `docs/decisiones.md`, y el redespliegue final en Render. Decidir los pendientes de las pruebas, en especial el 400 frente a 422 de campos desconocidos entre Go y Node.
 2. Frontend rediseñado con el diseño de Stitch (`docs/diseno/stitch/`, paleta Interseguro, sin textos técnicos). Build correcto y login revisado en local; falta revisar en el navegador las pantallas con sesión iniciada (QR, paso a paso, estadísticas).
 3. README completo y `docs/decisiones.md` completo.
 
@@ -61,8 +61,8 @@ Segunda revisión, con Gemini vía `agy`: 10 hallazgos verificados y aplicados (
 
 ### Fase de pruebas (P0, con el módulo completo y prompts precisos)
 - [x] Go: tabla de casos de Givens (1x1, 1xn, mx1, cuadrada, alta, ancha, cero, rango deficiente, valores 1e150, ya triangular), propiedades Q·R ≈ A, QᵀQ ≈ I, R triangular con ceros exactos, diagonal de R ≥ 0, oráculo gonum (`internal/qr/givens_test.go`)
-- [ ] Go: rotación (2x3 → 3x2, cuatro giros de 90 = original), parseo y validación, handlers con `app.Test`
-- [ ] Node: estadísticas (negativos, un elemento, varias matrices, precisión de la suma, diagonal en cuadradas, rectangulares, cero y ruido 1e-17), rutas con supertest
+- [x] Go: rotación (2x3 → 3x2, cuatro giros de 90 = original), parseo y validación, handlers con `app.Test` (`internal/rotation/rotation_test.go`, `internal/matrix/parse_test.go`, `internal/httpapi/errors_test.go`)
+- [x] Node: estadísticas (negativos, un elemento, varias matrices, precisión de la suma, diagonal en cuadradas, rectangulares, cero y ruido 1e-17), rutas con supertest
 - [x] Integración Go → Node con `httptest.Server` (ok, 500, timeout) y JWT
 
 ### Fase 4. Entrega (P0)
@@ -88,18 +88,19 @@ Registradas en `docs/decisiones.md` D13 a D16.
 | Área | Archivo | Pruebas | Estado |
 |---|---|---|---|
 | Go, Givens | `internal/qr/givens_test.go` | 167 (QR-001 a QR-005, más D13, D14 y D16) | listo |
-| Go, parseo: solo límites nuevos | `internal/matrix/parse_test.go` | 9 | parcial, faltan forma, null y JSON mal formado |
-| Go, handlers: solo reglas nuevas | `internal/httpapi/matrices_test.go` | 14 (más 6 previas de salud y refresh) | parcial, faltan 400, 415, 502, 504 |
+| Go, parseo | `internal/matrix/parse_test.go` | 70 (7 de límites D14 y D15; 63 nuevas: PARSE-001 a PARSE-003) | listo |
+| Go, handlers: reglas D14 a D16 | `internal/httpapi/matrices_test.go` | 14 (más 6 previas de salud y refresh) | listo |
+| Go, errores HTTP | `internal/httpapi/errors_test.go` | 57 (HTTP-001 a HTTP-006) | listo; 502 y 504 los cubre `integration_test.go` |
 | Node, límites | `test/limits.test.ts` | 6 | listo |
 | Node, estadísticas (unitarias) | `test/statistics.test.ts` | 28 (STAT-001 a STAT-004) | listo |
 | Node, rutas (supertest) | `test/routes.test.ts` | 42 (ROUTE-001 a ROUTE-004, más 413 y 404) | listo |
-| Go, rotación | sin archivo | 0 | pendiente |
+| Go, rotación | `internal/rotation/rotation_test.go` | 9 (ROT-001 y ROT-002) | listo |
 | Go, JWT | `internal/auth/auth_test.go` | 47 (AUTH-001 a AUTH-005) | listo |
 | Go, cliente a Node | `internal/statistics/client_test.go` | 21 (INT-001 a INT-004) | listo |
 | Go, token y rutas protegidas | `internal/httpapi/token_test.go` | 34 (AUTH-006 y AUTH-007) | listo |
 | Go, integración Go → Node | `internal/httpapi/integration_test.go` | 21 (INT-005 a INT-010) | listo |
 
-Cobertura de Go: `auth` 91 %, `qr` 91 %, `statistics` 87 %, `httpapi` 84 %, `matrix` 32 %, `rotation` 0 %. Las pruebas de Givens se validaron con 12 mutaciones sobre una copia (rotaciones sin omitir, sin cero exacto, sin normalizar signos, sin Hypot, sin limpiar `-0`, sin anular pivotes, umbral global, sin límite de valor, presupuesto ignorado, body fijo): las 12 fallan como deben.
+Cobertura de Go: `auth` 91 %, `qr` 91 %, `statistics` 87 %, `httpapi` 93 %, `matrix` 49 %, `rotation` 100 %. `config` y `cmd/server` siguen en 0 % (sin pruebas). Las pruebas de Givens se validaron con 12 mutaciones sobre una copia (rotaciones sin omitir, sin cero exacto, sin normalizar signos, sin Hypot, sin limpiar `-0`, sin anular pivotes, umbral global, sin límite de valor, presupuesto ignorado, body fijo): las 12 fallan como deben. El último bloque de Go se validó con 33 mutaciones sobre una copia (giros mal orientados o con alias, ángulos extra aceptados, sin rechazo de campos desconocidos, de contenido sobrante, de `null`, de filas dentadas ni de matriz vacía, 422 y 400 intercambiados, prefijo de `Content-Type` en lugar de igualdad, errores inesperados que filtran detalles, límite de body ignorado, sin `instance`): 31 fallan como deben y 2 sobreviven a propósito, porque corresponden a pendientes que no se fijan (`{}` sin `matrix` y `mode` inválido).
 
 ## Pendientes de decisión (pruebas de Node, 18/12)
 
@@ -125,6 +126,20 @@ Comportamientos que el código tiene y la especificación no fija. No se afirman
 7. **`/ready` con Node caído**: devuelve 503; la especificación solo dice que Go comprueba que Node responde. Las pruebas exigen solo que no sea 200.
 8. **Faltante en el prompt del bloque 3**: llegó cortado en el INT-001; se cubrió lo que fijan la especificación y el plan (200, 500 a 502, timeout a 504, reenvío de `X-Request-Id`, token de servicio).
 
+## Pendientes de decisión (rotación, parseo y errores HTTP de Go, 18/12)
+
+Comportamientos que el código tiene y la especificación no fija. No se afirman en las pruebas, salvo donde se indica.
+
+1. **Campos desconocidos: 400 en Go y 422 en Node.** D4 y D5 piden 400 y Go lo cumple (las pruebas lo fijan). D10 los lista bajo 422 y Node usa `z.strictObject`, que responde 422. D10 dice que ambos servicios responden igual; falta decidir cuál manda.
+2. **Cuerpo sin `matrix`**: `{}`, `{"matrix": null}`, cuerpo vacío, `null` o un escalar dan 400 en Go. La especificación no los cubre. Mutante sobreviviente a propósito.
+3. **Nombre de campo sin distinguir mayúsculas y claves repetidas**: `{"Matrix": [[1]]}` se acepta (comportamiento de `encoding/json`) y en `{"matrix": [[1]], "matrix": [[2]]}` gana la última. D4 solo dice que los campos desconocidos se rechazan.
+4. **Número fuera de float64** (`1e400`): 400 en Go ("número fuera del rango"). D10 dice 422 para "valores inválidos o resultado que desborda".
+5. **Fila `null`** (`[null]`, `[[1], null]`): 422, pero con el mensaje de "fila vacía" o "no rectangular", no de `null`. Solo se fija el 422 de los `null` dentro de una fila.
+6. **`degrees` inválido**: Go da 400 para 45, 0, -90, 360, `abc` y `90.5`. La especificación no fija 400 o 422, así que las pruebas admiten ambos y exigen que no sea 500. `degrees=` vacío usa el valor por defecto 90.
+7. **`mode` e `includeSteps` inválidos**: 400 en Go; la especificación solo lista los valores válidos. Sin prueba (mutante sobreviviente a propósito).
+8. **Rutas desconocidas bajo `/api/v1/matrices/`** sin token dan 401, no 404, porque el grupo exige autenticación antes de resolver la ruta; fuera de ese prefijo dan 404. Un `GET` a `/qr` o `/rotate` da 405, que la especificación no lista. Las pruebas de 404 usan token en esas rutas.
+9. **Mensaje del 413**: el detalle dice siempre "1 MiB", pero el límite real se deriva de `MAX_DIMENSION` y con 250 es de unos 1.97 MiB. Además, `app.Test` no puede probar el 413 (fasthttp corta antes y devuelve un error), así que HTTP-005 usa un servidor real y un socket.
+
 ## Bitácora
 
 Una línea por sesión: fecha, PC o agente, qué se hizo, qué quedó pendiente.
@@ -145,3 +160,4 @@ Una línea por sesión: fecha, PC o agente, qué se hizo, qué quedó pendiente.
 - 18/12, Claude Code: decisiones de Patrick aplicadas (D13 a D16): ceros sin signo, `includeSteps` por memoria, límites configurables en Go y Node, límite de valor 1e150 y pivotes de ruido a 0 con `notes`. Pruebas nuevas en `qr`, `matrix`, `httpapi` y Node; las 12 mutaciones fallan. Falta redesplegar en Render (variables nuevas con valores por defecto, no hace falta cargarlas) y que el frontend muestre `notes`.
 - 18/12, Claude Code: bloque 2 de pruebas, Node completo: `statistics.test.ts` (28), `routes.test.ts` (42) y `limits.test.ts` (6), 77 en total con la prueba de salud previa. 12 mutaciones sobre una copia: 11 fallan como deben y 1 es equivalente (HS256 en la lista de algoritmos, que `jose` rechaza igual con clave RSA); una detectó un hueco, el piso `max(1, ...)`, ya cubierto. 6 pendientes de decisión arriba.
 - 18/12, Claude Code: bloque 3 de pruebas de Go: `auth_test.go` (47), `client_test.go` (21), `token_test.go` (34) e `integration_test.go` (21). 24 mutaciones sobre una copia, todas detectadas (4 se rehicieron porque no compilaban y 1 porque era débil). 8 pendientes de decisión arriba. Sin cambios de producción.
+- 18/12, Claude Code: último bloque P0 de Go (`rotation_test.go`, ampliación de `parse_test.go`, `errors_test.go`); suite completa en verde con `-race`, 33 mutaciones (31 detectadas, 2 intencionales), 9 pendientes nuevos. Falta `docker compose build`, README, `decisiones.md` y el redespliegue en Render.
