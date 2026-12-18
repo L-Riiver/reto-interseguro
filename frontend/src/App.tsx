@@ -160,17 +160,19 @@ function AppShell() {
               <span className="max-w-[8rem] truncate font-body text-body-sm font-medium text-on-surface">
                 {auth.session.username}
               </span>
-              <span
-                aria-label={`Tiempo restante de sesión: ${formatCountdown(auth.remainingSeconds)}`}
-                className={`font-mono-tabular inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-mono-sm ${
-                  expiringSoon
-                    ? 'bg-warning-container text-on-warning-container'
-                    : 'bg-secondary-container text-on-secondary-container'
-                }`}
-              >
-                {expiringSoon && <ClockIcon className="h-3 w-3 shrink-0" />}
-                {formatCountdown(auth.remainingSeconds)}
-              </span>
+              {/* Mientras se usa la app la sesión se renueva sola: el reloj solo
+                  aparece como aviso cuando está por cerrarse por inactividad. */}
+              {expiringSoon && (
+                <span
+                  role="status"
+                  aria-label={`La sesión se cerrará por inactividad en ${formatCountdown(auth.remainingSeconds)}`}
+                  title="Se cerrará por inactividad. Interactúa con la página para mantenerla."
+                  className="font-mono-tabular inline-flex items-center gap-1 rounded-full bg-warning-container px-2 py-0.5 text-mono-sm text-on-warning-container"
+                >
+                  <ClockIcon className="h-3 w-3 shrink-0" />
+                  {formatCountdown(auth.remainingSeconds)}
+                </span>
+              )}
             </div>
 
             <button

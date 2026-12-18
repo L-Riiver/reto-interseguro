@@ -4,10 +4,12 @@ import { ApiError, type TokenResponse } from '../api/types';
 
 const SESSION_STORAGE_KEY = 'qr_givens_auth_session_v1';
 
-/** Interacciones que cuentan como uso de la app. */
-const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+/** Interacciones que cuentan como uso de la app (mover el ratón o desplazarse incluido). */
+const ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'scroll', 'touchstart'] as const;
 /** Como mucho una renovación por minuto aunque haya mucha actividad. */
 const REFRESH_THROTTLE_MS = 60_000;
+/** Por debajo de este margen se renueva sin esperar el minuto: evita cerrar a quien sí está usando la app. */
+const URGENT_REFRESH_MS = 120_000;
 /** Con menos margen el token podría vencer en camino; mejor dejarlo cerrar. */
 const MIN_REMAINING_TO_REFRESH_MS = 5_000;
 const IDLE_NOTICE = 'Cerramos tu sesión tras 15 minutos sin actividad. Inicia sesión nuevamente.';
@@ -138,7 +140,8 @@ export function useAuth(): UseAuthResult {
       if (
         !current ||
         refreshingRef.current ||
-        nowMs - lastRefreshRef.current < REFRESH_THROTTLE_MS ||
+        (nowMs - lastRefreshRef.current < REFRESH_THROTTLE_MS &&
+          current.expiresAt - nowMs > URGENT_REFRESH_MS) ||
         current.expiresAt - nowMs < MIN_REMAINING_TO_REFRESH_MS
       ) {
         return;
@@ -171,11 +174,12 @@ export function useAuth(): UseAuthResult {
     };
 
     for (const type of ACTIVITY_EVENTS) {
-      window.addEventListener(type, onActivity, { passive: true });
+      // En captura para ver también el scroll de paneles internos, que no burbujea.
+      window.addEventListener(type, onActivity, { passive: true, capture: true });
     }
     return () => {
       for (const type of ACTIVITY_EVENTS) {
-        window.removeEventListener(type, onActivity);
+        window.removeEventListener(type, onActivity, { capture: true });
       }
     };
     // Solo depende de si hay sesión: los datos vigentes se leen de sessionRef
