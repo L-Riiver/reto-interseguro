@@ -19,7 +19,7 @@ import { RotateResultsPanel } from './RotateResultsPanel';
 /** Resultado activo del espacio de trabajo principal (QR o rotación geométrica). */
 export type WorkspaceResult =
   | { kind: 'qr'; id: string; inputMatrix: number[][]; data: QrResponse }
-  | { kind: 'rotate'; id: string; data: RotateResponse };
+  | { kind: 'rotate'; id: string; inputMatrix: number[][]; data: RotateResponse };
 
 interface MatrixWorkspaceProps {
   token: string;
@@ -28,6 +28,7 @@ interface MatrixWorkspaceProps {
   result: WorkspaceResult | null;
   onResultChange: (next: WorkspaceResult | null) => void;
   onQrComputed: (qr: QrResponse) => void;
+  onUserAction?: () => void;
   onUnauthorized: () => void;
 }
 
@@ -44,6 +45,7 @@ export function MatrixWorkspace({
   result,
   onResultChange,
   onQrComputed,
+  onUserAction,
   onUnauthorized,
 }: MatrixWorkspaceProps) {
   const reducedMotion = useReducedMotion();
@@ -84,6 +86,7 @@ export function MatrixWorkspace({
     }
 
     const controller = startController();
+    onUserAction?.();
     setInvalidKeys(new Set());
     setError(null);
     setLoadingAction('qr');
@@ -128,6 +131,7 @@ export function MatrixWorkspace({
     }
 
     const controller = startController();
+    onUserAction?.();
     setInvalidKeys(new Set());
     setError(null);
     setLoadingAction('rotate');
@@ -140,6 +144,7 @@ export function MatrixWorkspace({
       onResultChange({
         kind: 'rotate',
         id: `rot-${Date.now()}`,
+        inputMatrix: parsed.values,
         data: response,
       });
     } catch (caught: unknown) {
@@ -162,6 +167,7 @@ export function MatrixWorkspace({
   }
 
   function handleLoadRotated(values: number[][]) {
+    onUserAction?.();
     onGridChange(matrixToGrid(values));
     setInvalidKeys(new Set());
     setError(null);
@@ -355,6 +361,7 @@ export function MatrixWorkspace({
             >
               <RotateResultsPanel
                 result={result.data}
+                inputMatrix={result.inputMatrix}
                 resultId={result.id}
                 onLoadIntoEditor={handleLoadRotated}
               />

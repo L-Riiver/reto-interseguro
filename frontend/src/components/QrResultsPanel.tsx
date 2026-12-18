@@ -1,9 +1,9 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import type { QrResponse } from '../api/types';
 import { CHECK_TOLERANCE, formatScientific } from '../utils/matrix';
 import { GivensStepper } from './GivensStepper';
-import { AlertTriangleIcon, CheckCircleIcon, VerifiedIcon } from './Icons';
+import { AlertTriangleIcon, CheckCircleIcon, PlayIcon, VerifiedIcon } from './Icons';
 import { MatrixTable } from './MatrixTable';
 import { StatisticsCard } from './StatisticsCard';
 
@@ -23,12 +23,14 @@ export function QrResultsPanel({ result, inputMatrix, resultId }: QrResultsPanel
   const reducedMotion = useReducedMotion();
   const [activeSubTab, setActiveSubTab] = useState<ResultSubTab>('qr');
   const [decimals, setDecimals] = useState<4 | 6>(4);
+  const [fastPlayTrigger, setFastPlayTrigger] = useState(0);
   const tabRefs = useRef<Partial<Record<ResultSubTab, HTMLButtonElement | null>>>({});
 
   const reconOk = result.checks.reconstructionError < CHECK_TOLERANCE;
   const orthoOk = result.checks.orthogonalityError < CHECK_TOLERANCE;
   const allVerified = reconOk && orthoOk;
   const diagonalSet = new Set(result.statistics?.diagonalMatrices ?? []);
+  const hasPlayableSteps = (result.rotations?.length ?? 0) > 0;
 
   const availableTabs: { id: ResultSubTab; label: string }[] = [
     { id: 'qr', label: 'Matrices Q y R' },
@@ -38,6 +40,18 @@ export function QrResultsPanel({ result, inputMatrix, resultId }: QrResultsPanel
 
   const maxMatrixCols = Math.max(result.q[0]?.length ?? 0, result.r[0]?.length ?? 0);
   const stackMatrices = maxMatrixCols > 4;
+  const qrStatMatrices = useMemo(
+    () => [
+      { name: 'Q', values: result.q },
+      { name: 'R', values: result.r },
+    ],
+    [result.q, result.r],
+  );
+
+  function handleWatchFastMotion() {
+    setActiveSubTab('steps');
+    setFastPlayTrigger((prev) => prev + 1);
+  }
 
   function handleSubTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) {
     let nextIndex: number | null = null;
@@ -128,6 +142,18 @@ export function QrResultsPanel({ result, inputMatrix, resultId }: QrResultsPanel
               <AlertTriangleIcon className="h-4 w-4 shrink-0" />
               <span>Revisar precisión</span>
             </span>
+          )}
+
+          {hasPlayableSteps && (
+            <motion.button
+              type="button"
+              onClick={handleWatchFastMotion}
+              whileTap={reducedMotion ? undefined : { scale: 0.97 }}
+              className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-secondary/40 bg-secondary-container px-3 py-1 font-label text-label-sm text-on-secondary-container transition-colors duration-150 hover:bg-secondary hover:text-on-secondary cursor-pointer"
+            >
+              <PlayIcon className="h-3.5 w-3.5 shrink-0" />
+              <span>Ver en cámara rápida</span>
+            </motion.button>
           )}
 
           <div
@@ -243,6 +269,7 @@ export function QrResultsPanel({ result, inputMatrix, resultId }: QrResultsPanel
             rotations={result.rotations}
             initialMatrix={inputMatrix}
             decimals={decimals}
+            fastPlayTrigger={fastPlayTrigger}
           />
         </div>
       )}
@@ -256,7 +283,11 @@ export function QrResultsPanel({ result, inputMatrix, resultId }: QrResultsPanel
           hidden={activeSubTab !== 'stats'}
           className={activeSubTab === 'stats' ? 'block' : 'hidden'}
         >
-          <StatisticsCard statistics={result.statistics} title="Estadísticas de Q y R" />
+          <StatisticsCard
+            statistics={result.statistics}
+            title="Estadísticas de Q y R"
+            matrices={qrStatMatrices}
+          />
         </div>
       )}
     </motion.div>

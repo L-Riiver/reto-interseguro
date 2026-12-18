@@ -9,9 +9,11 @@ Estado vivo del proyecto. Todo agente lo lee al empezar y lo actualiza al termin
 
 ## Siguiente paso
 
-1. **Cierre de P0**: la fase de pruebas está completa (Go y Node; ver resumen abajo). `docker compose build` ya se validó (ver bitácora). README y `docs/decisiones.md` ya están completos (D1 a D20). Falta el redespliegue final en Render y revisar el frontend con sesión iniciada. Quedan pendientes de decisión menores (listas abajo); los cuatro de más impacto se resolvieron en D17.
+1. **Cierre de la entrega (quedan 3 verificaciones operativas)**. Hechos: fase de pruebas P0 (Go y Node, 78 pruebas en Node y suite de Go con `-race` en verde), `docker compose config` e imágenes validadas, README y `docs/decisiones.md` completos (D1 a D20).
+   - [ ] **Redespliegue final en Render**. Ojo: Render despliega `main`, y los commits de pruebas, D13 a D17, README y decisiones están en la rama `claude/awesome-mayer-ovr0k3`, no en `main`. Hay que unir la rama a `main` (ya contiene a `main` tras la fusión del 18/12) y disparar el deploy de los tres servicios.
+   - [ ] **Probar el frontend en producción con sesión iniciada** (https://matrix-frontend-7ug8.onrender.com): que el QR muestre estadísticas (prueba que `STATISTICS_API_URL` de matrix-api apunta a statistics-api), y que `/health` y `/ready` respondan tras el arranque en frío.
+   - [ ] Marcar este cierre cuando las dos anteriores pasen.
 2. Frontend rediseñado con el diseño de Stitch (`docs/diseno/stitch/`, paleta Interseguro, sin textos técnicos). Build correcto y login revisado en local; falta revisar en el navegador las pantallas con sesión iniciada (QR, paso a paso, estadísticas).
-3. Hecho: README completo y `docs/decisiones.md` completo (D1 a D20).
 
 ## Bloqueos
 
@@ -66,7 +68,8 @@ Segunda revisión, con Gemini vía `agy`: 10 hallazgos verificados y aplicados (
 - [x] Integración Go → Node con `httptest.Server` (ok, 500, timeout) y JWT
 
 ### Fase 4. Entrega (P0)
-- [x] Despliegue en Render con secretos cargados: los tres servicios en línea (falta el redespliegue final tras las pruebas)
+- [x] Despliegue en Render con secretos cargados: los tres servicios en línea
+- [ ] Redespliegue final en Render con las pruebas, D13 a D17 y la documentación (la rama debe unirse a `main`)
 - [x] README completo, `docs/decisiones.md` completo
 
 ### Fase 5. Extras (P1 y P2)
@@ -156,6 +159,8 @@ Una línea por sesión: fecha, PC o agente, qué se hizo, qué quedó pendiente.
 - 17/12 23:00, Claude Code + Gemini (agy, gemini-4-neon-high) + Sonnet (agy, revisión): frontend rediseñado según Stitch (tema claro Interseguro, sin nombres de servicios ni avisos técnicos); revisión con 9 hallazgos, 8 corregidos; build correcto. En esta PC no hay Docker ni Go, así que no se probó con sesión iniciada.
 - 17/12, Claude Code: sesión por inactividad (D12): `POST /api/v1/auth/refresh` en Go con pruebas y renovación por actividad en el frontend. Build del frontend correcto; Go sin compilar en esta PC (sin Go), lo valida la CI.
 - 17/12, Claude Code: la renovación cuenta también mover el ratón y el scroll, renueva sin esperar el minuto cuando faltan menos de 2 min, y el reloj solo aparece como aviso en esos 2 min. Probado en local con una API simulada.
+- 17/12, Claude Code + Gemini (agy, gemini-4-neon-high; Sonnet vía agy no pudo por permisos de terminal): sesión al estilo banca (reloj visible, botón Extender, renovación por acción, aviso a los 2 min) y cámara rápida de QR, giro y estadísticas con motion. Probado en local con una API simulada (QR por Givens real en JS).
+- 18/12, Claude Code + Gemini (agy, gemini-4-neon-high): editor con selección de rangos, pegado inteligente (Excel, CSV, espacios, JSON, MATLAB, LaTeX, coma decimal) que hace crecer la matriz, y arrastre o Alt+flechas que intercambian valores sin huecos (celdas, bloques, filas y columnas). Probado: 9 formatos, pegado 4x5 sobre 3x3, Alt+flecha y arrastre real. Importación desde foto analizada: viable, queda como trabajo futuro.
 - 18/12, Claude Code: `internal/qr/givens_test.go` (QR-001 a QR-005: formas, casos especiales, invariantes, oráculo gonum, desborde y pasos 10x10). gonum v0.17.0 no estaba en `go.mod`: se agregó solo para pruebas. Verificado con mutaciones sobre una copia (6 de 6 detectadas). Quedan 4 pendientes de decisión arriba.
 - 18/12, Claude Code: decisiones de Patrick aplicadas (D13 a D16): ceros sin signo, `includeSteps` por memoria, límites configurables en Go y Node, límite de valor 1e150 y pivotes de ruido a 0 con `notes`. Pruebas nuevas en `qr`, `matrix`, `httpapi` y Node; las 12 mutaciones fallan. Falta redesplegar en Render (variables nuevas con valores por defecto, no hace falta cargarlas) y que el frontend muestre `notes`.
 - 18/12, Claude Code: bloque 2 de pruebas, Node completo: `statistics.test.ts` (28), `routes.test.ts` (42) y `limits.test.ts` (6), 77 en total con la prueba de salud previa. 12 mutaciones sobre una copia: 11 fallan como deben y 1 es equivalente (HS256 en la lista de algoritmos, que `jose` rechaza igual con clave RSA); una detectó un hueco, el piso `max(1, ...)`, ya cubierto. 6 pendientes de decisión arriba.
@@ -164,3 +169,4 @@ Una línea por sesión: fecha, PC o agente, qué se hizo, qué quedó pendiente.
 - 18/12, Claude Code: decididos y aplicados cuatro pendientes (D17): campos desconocidos 400 en Node, `1e400` 422 en Go, `degrees` 400 fijo, orden de parseo de Node documentado. Go y Node en verde.
 - 18/12, Claude Code: Docker validado en el entorno de la sesión (Docker 29.9.3). `docker compose config` correcto con las variables nuevas (`MAX_*`, `BODY_LIMIT_MB`). Las dos imágenes construyen sin errores (`go mod download` y `npm ci` pasan, así que el lock está sano). Prueba de humo con las imágenes y claves efímeras: health y ready (Go llama a Node con su token de servicio), 401 sin token, QR clásico con R = [[14, 21, -14], [0, 175, -70], [0, 0, 35]], rotación 90 de 2x3 a 3x2, D17 (campo extra 400, 1e400 422, degrees 45 400) y una matriz de 250x250 en 0.17 s con 25 MiB de memoria en Go. Limitación: dentro del sandbox las imágenes solo construyen con una capa extra que instala la CA del proxy (copias fuera del repo); los Dockerfiles del repo no cambian y en Render no hace falta.
 - 18/12, Claude Code: README completo en el orden de la especificación (qué es, URLs y credenciales, aviso de Render, Mermaid, Docker, curl, decisiones, complejidad, pruebas, límites y producción) y `docs/decisiones.md` con D18 (contrato hacia Node), D19 (Render) y D20 (estrategia de pruebas). La contraseña de demo no se publica: el README dice que se entrega aparte. Falta el redespliegue final en Render.
+- 18/12, Claude Code: `origin/main` traía 3 commits de frontend (sesión al estilo banca, editor con pegado inteligente) que la rama no tenía; se fusionó `main` en la rama (único conflicto, la bitácora de este archivo, resuelto conservando ambos lados). Tras la fusión: Go con `-race` en verde, Node 78 de 78, frontend con `tsc` y build correctos. Desde la sesión no se puede alcanzar Render (el proxy bloquea `onrender.com`), así que el redespliegue y la prueba en producción quedan para hacerlos con acceso.

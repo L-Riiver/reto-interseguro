@@ -70,7 +70,7 @@ Cada decisión: contexto, decisión, alternativas descartadas y consecuencias. S
 ## D12. Sesión que se cierra por inactividad y no por reloj fijo
 
 - **Contexto**: el reto solo pide JWT para proteger las consultas, sin duración de sesión. Con un token fijo de 15 min, quien estaba trabajando era expulsado a mitad de un cálculo.
-- **Decisión**: el token de usuario sigue durando 15 min, pero `POST /api/v1/auth/refresh` lo cambia por otro vigente. El frontend renueva solo con interacción real (clic, tecla, rueda o toque) y como mucho una vez por minuto. Sin uso nadie renueva y el token vence: el cierre por inactividad lo hace cumplir el servidor, no solo el navegador.
+- **Decisión**: el token de usuario sigue durando 15 min, pero `POST /api/v1/auth/refresh` lo cambia por otro vigente. Como en la banca en línea, se renueva con cada acción real (factorizar, rotar, calcular estadísticas, cargar la rotada) o con el botón "Extender" de la cabecera, donde el reloj está siempre visible. A los 2 min del cierre aparece un aviso con "Seguir conectado" y "Cerrar sesión". Mover el ratón o desplazarse no renueva: estar mirando no es usar. Sin acciones nadie renueva y el token vence, así que el cierre lo hace cumplir el servidor, no solo el navegador.
 - **Descartado**: refresh tokens de larga vida (más superficie para una demo sin base de datos ni revocación); solo un temporizador en el navegador (el token seguiría valiendo aunque la pestaña quede abierta sin uso); alargar el token (una filtración duraría más).
 - **Consecuencias**: un token robado vale como mucho 15 min sin renovar, igual que antes. No hay revocación: cerrar sesión borra el token del navegador.
 

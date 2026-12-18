@@ -29,7 +29,10 @@ interface DirectStatisticsPanelProps {
   onItemsChange: (nextItems: DirectMatrixItem[]) => void;
   result: StatisticsResponse | null;
   onResultChange: (next: StatisticsResponse | null) => void;
+  resultMatrices?: NamedMatrix[];
+  onResultMatricesChange?: (next: NamedMatrix[]) => void;
   latestQr: QrResponse | null;
+  onUserAction?: () => void;
   onUnauthorized: () => void;
 }
 
@@ -43,7 +46,10 @@ export function DirectStatisticsPanel({
   onItemsChange,
   result,
   onResultChange,
+  resultMatrices,
+  onResultMatricesChange,
   latestQr,
+  onUserAction,
   onUnauthorized,
 }: DirectStatisticsPanelProps) {
   const reducedMotion = useReducedMotion();
@@ -138,6 +144,7 @@ export function DirectStatisticsPanel({
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    onUserAction?.();
 
     setInvalidByMatrix({});
     setError(null);
@@ -149,6 +156,7 @@ export function DirectStatisticsPanel({
         onSlowRequestChange: setIsSlow,
       });
       onResultChange(stats);
+      onResultMatricesChange?.(payload);
     } catch (caught: unknown) {
       if (controller.signal.aborted) return;
       if (caught instanceof ApiError) {
@@ -326,7 +334,11 @@ export function DirectStatisticsPanel({
 
       {result && (
         <div className={submitting ? 'opacity-70 transition-opacity duration-150' : ''}>
-          <StatisticsCard statistics={result} title="Resultados estadísticos" />
+          <StatisticsCard
+            statistics={result}
+            title="Resultados estadísticos"
+            matrices={resultMatrices}
+          />
         </div>
       )}
     </div>
