@@ -4,7 +4,9 @@ import {
   useRef,
   useState,
   type ClipboardEvent,
+  type DragEvent as ReactDragEvent,
   type KeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
@@ -12,8 +14,17 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   applyMatrixPaste,
   clearRangeToZero,
+  cloneGrid,
   createZeroGrid,
+  deleteCols,
+  deleteRows,
+  gridsEqual,
+  insertColAt,
+  insertRowAt,
   isCellInRange,
+  isFullColSelection,
+  isFullRowSelection,
+  isRecognizableMatrixData,
   MAX_MATRIX_DIM,
   matrixToGrid,
   MIN_MATRIX_DIM,
@@ -34,6 +45,7 @@ import {
 } from '../utils/matrix';
 import {
   ClipboardIcon,
+  CloseIcon,
   CopyIcon,
   GripDotsIcon,
   MinusIcon,
@@ -93,12 +105,88 @@ interface RangeSelectTracker {
   moved: boolean;
 }
 
+interface HistorySnapshot {
+  grid: string[][];
+  cellIds: string[][];
+  rowIds: string[];
+  colIds: string[];
+  activeCell: CellCoord;
+  selectionAnchor: CellCoord | null;
+  selectionEnd: CellCoord | null;
+}
+
+interface HistoryState {
+  past: HistorySnapshot[];
+  future: HistorySnapshot[];
+}
+
+interface PendingCellEdit {
+  coord: CellCoord;
+  beforeSnapshot: HistorySnapshot;
+}
+
+interface StatusNotice {
+  text: string;
+  canUndo?: boolean;
+}
+
+type ExternalDropAnchor =
+  | { kind: 'cell'; coord: CellCoord }
+  | { kind: 'corner' }
+  | { kind: 'grid' };
+
+interface ContextMenuState {
+  x: number;
+  y: number;
+  targetRange: CellRange;
+  returnFocus: CellCoord;
+}
+
 const DIMENSION_OPTIONS = Array.from(
   { length: MAX_MATRIX_DIM - MIN_MATRIX_DIM + 1 },
   (_, index) => MIN_MATRIX_DIM + index,
 );
 
 const HEADER_DRAG_THRESHOLD_PX = 5;
+const MAX_HISTORY_STEPS = 50;
+const CONTEXT_MENU_EST_WIDTH = 256;
+const CONTEXT_MENU_EST_HEIGHT = 288;
+
+function UndoIcon({ className = 'h-3.5 w-3.5' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M9 14 4 9l5-5" />
+      <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+    </svg>
+  );
+}
+
+function RedoIcon({ className = 'h-3.5 w-3.5' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="m15 14 5-5-5-5" />
+      <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+    </svg>
+  );
+}
 
 function matchesPreset(grid: string[][], presetValues: number[][]): boolean {
   if (grid.length !== presetValues.length) return false;
@@ -139,20 +227,154 @@ function reconcileCellIds(prev: string[][], rows: number, cols: number): string[
   );
 }
 
-function buildPasteStatusMessage(result: PasteApplyResult): string {
+function reconcileAxisIds(prev: string[], length: number, prefix: string): string[] {
+  let maxId = 0;
+  for (let i = 0; i < prev.length; i++) {
+    const numeric = Number(prev[i].slice(prefix.length));
+    if (Number.isFinite(numeric) && numeric > maxId) {
+      maxId = numeric;
+    }
+  }
+
+  return Array.from({ length }, (_, index) => {
+    const existing = prev[index];
+    if (existing) return existing;
+    maxId += 1;
+    return `${prefix}${maxId}`;
+  });
+}
+
+function createCellIdGenerator(ids: string[][]): () => string {
+  let maxId = 0;
+  for (let r = 0; r < ids.length; r++) {
+    for (let c = 0; c < ids[r].length; c++) {
+      const numeric = Number(ids[r][c].slice(2));
+      if (Number.isFinite(numeric) && numeric > maxId) {
+        maxId = numeric;
+      }
+    }
+  }
+  return () => {
+    maxId += 1;
+    return `c-${maxId}`;
+  };
+}
+
+function createNextAxisId(ids: string[], prefix: string): string {
+  let maxId = 0;
+  for (let i = 0; i < ids.length; i++) {
+    const numeric = Number(ids[i].slice(prefix.length));
+    if (Number.isFinite(numeric) && numeric > maxId) {
+      maxId = numeric;
+    }
+  }
+  return `${prefix}${maxId + 1}`;
+}
+
+function swapListItems<T>(items: T[], idxA: number, idxB: number): T[] {
+  if (idxA === idxB || idxA < 0 || idxB < 0 || idxA >= items.length || idxB >= items.length) {
+    return items;
+  }
+  const next = [...items];
+  const temp = next[idxA];
+  next[idxA] = next[idxB];
+  next[idxB] = temp;
+  return next;
+}
+
+function buildPasteStatusMessage(
+  result: PasteApplyResult,
+  mode: 'paste' | 'drop' = 'paste',
+): string {
+  const pluralVerb = mode === 'drop' ? 'colocaron' : 'pegaron';
+  const singularVerb = mode === 'drop' ? 'colocó' : 'pegó';
   if (result.truncatedRows && result.truncatedCols) {
-    return `Se pegaron ${result.pastedRows}×${result.pastedCols} de ${result.sourceRows}×${result.sourceCols}: el máximo es ${MAX_MATRIX_DIM} por lado.`;
+    return `Se ${pluralVerb} ${result.pastedRows}×${result.pastedCols} de ${result.sourceRows}×${result.sourceCols}: el máximo es ${MAX_MATRIX_DIM} por lado.`;
   }
   if (result.truncatedRows) {
-    return `Se pegaron ${result.pastedRows} de ${result.sourceRows} filas: el máximo es ${MAX_MATRIX_DIM}.`;
+    return `Se ${pluralVerb} ${result.pastedRows} de ${result.sourceRows} filas: el máximo es ${MAX_MATRIX_DIM}.`;
   }
   if (result.truncatedCols) {
-    return `Se pegaron ${result.pastedCols} de ${result.sourceCols} columnas: el máximo es ${MAX_MATRIX_DIM}.`;
+    return `Se ${pluralVerb} ${result.pastedCols} de ${result.sourceCols} columnas: el máximo es ${MAX_MATRIX_DIM}.`;
   }
   if (result.pastedRows === 1 && result.pastedCols === 1) {
-    return 'Se pegó 1 valor.';
+    return `Se ${singularVerb} 1 valor.`;
   }
-  return `Se pegaron ${result.pastedRows}×${result.pastedCols} valores.`;
+  return `Se ${pluralVerb} ${result.pastedRows}×${result.pastedCols} valores.`;
+}
+
+function hasExternalDropPayload(dataTransfer: DataTransfer | null): boolean {
+  if (!dataTransfer) return false;
+  const types = Array.from(dataTransfer.types);
+  return types.includes('text/plain') || types.includes('text/html') || types.includes('Files');
+}
+
+function isSupportedDropFile(file: File): boolean {
+  return (
+    /\.(csv|txt)$/i.test(file.name) ||
+    file.type === 'text/csv' ||
+    file.type === 'text/plain'
+  );
+}
+
+function sameDropAnchor(a: ExternalDropAnchor | null, b: ExternalDropAnchor | null): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.kind !== b.kind) return false;
+  if (a.kind === 'cell' && b.kind === 'cell') {
+    return a.coord.row === b.coord.row && a.coord.col === b.coord.col;
+  }
+  return true;
+}
+
+function resolveDropAnchor(
+  target: EventTarget | null,
+  clientX: number,
+  clientY: number,
+  matrixId: string,
+): ExternalDropAnchor | null {
+  const directEl = target instanceof Element ? target : null;
+  const hitEl = directEl ?? document.elementFromPoint(clientX, clientY);
+  if (!hitEl) return null;
+
+  const cellEl = hitEl.closest<HTMLElement>('[data-matrix-cell]');
+  if (cellEl && cellEl.dataset.matrixId === matrixId) {
+    const row = Number(cellEl.dataset.row);
+    const col = Number(cellEl.dataset.col);
+    if (!Number.isNaN(row) && !Number.isNaN(col)) {
+      return { kind: 'cell', coord: { row, col } };
+    }
+  }
+
+  const cornerEl = hitEl.closest<HTMLElement>('[data-matrix-select-all]');
+  if (cornerEl && cornerEl.dataset.matrixId === matrixId) {
+    return { kind: 'corner' };
+  }
+
+  return null;
+}
+
+function isDeleteShortcut(event: KeyboardEvent): boolean {
+  return (
+    (event.ctrlKey || event.metaKey) &&
+    !event.altKey &&
+    (event.key === '-' ||
+      event.key === '_' ||
+      event.code === 'Minus' ||
+      event.code === 'NumpadSubtract')
+  );
+}
+
+function isInsertShortcut(event: KeyboardEvent): boolean {
+  return (
+    (event.ctrlKey || event.metaKey) &&
+    !event.altKey &&
+    ((event.shiftKey && (event.key === '+' || event.key === '=' || event.code === 'Equal')) ||
+      event.code === 'NumpadAdd')
+  );
+}
+
+function isContextMenuShortcut(event: KeyboardEvent): boolean {
+  return event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10');
 }
 
 function clampCoord(coord: CellCoord, rows: number, cols: number): CellCoord {
@@ -182,6 +404,8 @@ export function MatrixEditor({
   const rows = grid.length;
   const cols = grid[0]?.length ?? 1;
 
+  const editorRootRef = useRef<HTMLDivElement | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement | null>(null);
   const inputRefs = useRef<Map<string, HTMLInputElement>>(new Map());
   const rowHeaderRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
   const colHeaderRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
@@ -195,6 +419,16 @@ export function MatrixEditor({
     setCellIds(reconcileCellIds(cellIds, rows, cols));
   }
 
+  const [rowIds, setRowIds] = useState<string[]>(() => reconcileAxisIds([], rows, 'r-'));
+  if (rowIds.length !== rows) {
+    setRowIds(reconcileAxisIds(rowIds, rows, 'r-'));
+  }
+
+  const [colIds, setColIds] = useState<string[]>(() => reconcileAxisIds([], cols, 'k-'));
+  if (colIds.length !== cols) {
+    setColIds(reconcileAxisIds(colIds, cols, 'k-'));
+  }
+
   const [activeCell, setActiveCell] = useState<CellCoord>({ row: 0, col: 0 });
   const [selectionAnchor, setSelectionAnchor] = useState<CellCoord | null>(null);
   const [selectionEnd, setSelectionEnd] = useState<CellCoord | null>(null);
@@ -206,11 +440,21 @@ export function MatrixEditor({
   const pendingHeaderDragRef = useRef<PendingHeaderDrag | null>(null);
   const [headerPointerActive, setHeaderPointerActive] = useState(false);
 
+  const [externalDrop, setExternalDrop] = useState<ExternalDropAnchor | null>(null);
+  const externalDropRef = useRef<ExternalDropAnchor | null>(null);
+
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+
+  const [history, setHistory] = useState<HistoryState>({ past: [], future: [] });
+  const historyRef = useRef<HistoryState>(history);
+  const editSessionRef = useRef<PendingCellEdit | null>(null);
+  const [hasPendingEdit, setHasPendingEdit] = useState(false);
+
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const [pasteHtml, setPasteHtml] = useState('');
   const [pasteError, setPasteError] = useState<string | null>(null);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<StatusNotice | null>(null);
   const [localInvalidKeys, setLocalInvalidKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [localInvalidMessage, setLocalInvalidMessage] = useState<string | null>(null);
   const [pasteFlashRange, setPasteFlashRange] = useState<CellRange | null>(null);
@@ -238,9 +482,13 @@ export function MatrixEditor({
   const latestRef = useRef({
     grid,
     cellIds,
+    rowIds,
+    colIds,
     rows,
     cols,
     safeActiveCell,
+    selectionAnchor,
+    selectionEnd,
     selectedRange,
     localInvalidKeys,
     onChange,
@@ -250,9 +498,13 @@ export function MatrixEditor({
     latestRef.current = {
       grid,
       cellIds,
+      rowIds,
+      colIds,
       rows,
       cols,
       safeActiveCell,
+      selectionAnchor,
+      selectionEnd,
       selectedRange,
       localInvalidKeys,
       onChange,
@@ -271,9 +523,147 @@ export function MatrixEditor({
     };
   }, []);
 
+  function setStatusMessage(text: string | null, canUndoAction = false) {
+    setStatusNotice(text === null ? null : { text, canUndo: canUndoAction });
+  }
+
   function updateDragState(next: DragState | null) {
     dragStateRef.current = next;
     setDragState(next);
+  }
+
+  function updateExternalDrop(next: ExternalDropAnchor | null) {
+    if (sameDropAnchor(externalDropRef.current, next)) return;
+    externalDropRef.current = next;
+    setExternalDrop(next);
+  }
+
+  function updateHistory(next: HistoryState) {
+    historyRef.current = next;
+    setHistory(next);
+  }
+
+  function captureSnapshot(): HistorySnapshot {
+    const current = latestRef.current;
+    return {
+      grid: cloneGrid(current.grid),
+      cellIds: cloneGrid(current.cellIds),
+      rowIds: [...current.rowIds],
+      colIds: [...current.colIds],
+      activeCell: { ...current.safeActiveCell },
+      selectionAnchor: current.selectionAnchor ? { ...current.selectionAnchor } : null,
+      selectionEnd: current.selectionEnd ? { ...current.selectionEnd } : null,
+    };
+  }
+
+  function pushUndoSnapshot(before: HistorySnapshot, nextGrid: string[][]) {
+    if (gridsEqual(before.grid, nextGrid)) return;
+    const prev = historyRef.current;
+    const nextPast =
+      prev.past.length >= MAX_HISTORY_STEPS
+        ? [...prev.past.slice(prev.past.length - MAX_HISTORY_STEPS + 1), before]
+        : [...prev.past, before];
+    updateHistory({ past: nextPast, future: [] });
+  }
+
+  function commitPendingCellEdit() {
+    const pending = editSessionRef.current;
+    if (!pending) return;
+    editSessionRef.current = null;
+    setHasPendingEdit(false);
+    pushUndoSnapshot(pending.beforeSnapshot, latestRef.current.grid);
+  }
+
+  function applySnapshot(snapshot: HistorySnapshot, message: string) {
+    const restoredGrid = cloneGrid(snapshot.grid);
+    const nextRows = restoredGrid.length;
+    const nextCols = restoredGrid[0]?.length ?? 1;
+    const restoredCellIds =
+      snapshot.cellIds.length === nextRows && (snapshot.cellIds[0]?.length ?? 0) === nextCols
+        ? cloneGrid(snapshot.cellIds)
+        : reconcileCellIds(latestRef.current.cellIds, nextRows, nextCols);
+    const restoredRowIds =
+      snapshot.rowIds.length === nextRows
+        ? [...snapshot.rowIds]
+        : reconcileAxisIds(latestRef.current.rowIds, nextRows, 'r-');
+    const restoredColIds =
+      snapshot.colIds.length === nextCols
+        ? [...snapshot.colIds]
+        : reconcileAxisIds(latestRef.current.colIds, nextCols, 'k-');
+
+    setContextMenu(null);
+    setCellIds(restoredCellIds);
+    setRowIds(restoredRowIds);
+    setColIds(restoredColIds);
+    latestRef.current.grid = restoredGrid;
+    latestRef.current.cellIds = restoredCellIds;
+    latestRef.current.rowIds = restoredRowIds;
+    latestRef.current.colIds = restoredColIds;
+    latestRef.current.onChange(restoredGrid);
+    syncLocalValidation(restoredGrid);
+
+    const clampedActive = clampCoord(snapshot.activeCell, nextRows, nextCols);
+    setActiveCell(clampedActive);
+    setSelectionAnchor(
+      snapshot.selectionAnchor ? clampCoord(snapshot.selectionAnchor, nextRows, nextCols) : null,
+    );
+    setSelectionEnd(
+      snapshot.selectionEnd ? clampCoord(snapshot.selectionEnd, nextRows, nextCols) : null,
+    );
+    setStatusMessage(message);
+
+    // Si el botón que disparó Deshacer se desmontó o deshabilitó, devolver foco a la grilla.
+    window.requestAnimationFrame(() => {
+      const activeEl = document.activeElement;
+      const lostFocus =
+        !activeEl ||
+        activeEl === document.body ||
+        (activeEl instanceof HTMLButtonElement && activeEl.disabled) ||
+        (editorRootRef.current !== null && !editorRootRef.current.contains(activeEl));
+      if (lostFocus) {
+        focusCell(clampedActive.row, clampedActive.col, false);
+      }
+    });
+  }
+
+  function handleUndo() {
+    commitPendingCellEdit();
+    const currentHistory = historyRef.current;
+    if (currentHistory.past.length === 0) return;
+
+    const target = currentHistory.past[currentHistory.past.length - 1];
+    const currentSnap = captureSnapshot();
+    const nextPast = currentHistory.past.slice(0, -1);
+    const nextFuture =
+      currentHistory.future.length >= MAX_HISTORY_STEPS
+        ? [
+            ...currentHistory.future.slice(currentHistory.future.length - MAX_HISTORY_STEPS + 1),
+            currentSnap,
+          ]
+        : [...currentHistory.future, currentSnap];
+
+    updateHistory({ past: nextPast, future: nextFuture });
+    applySnapshot(target, 'Cambio deshecho.');
+  }
+
+  function handleRedo() {
+    commitPendingCellEdit();
+    const currentHistory = historyRef.current;
+    if (currentHistory.future.length === 0) return;
+
+    const target = currentHistory.future[currentHistory.future.length - 1];
+    const currentSnap = captureSnapshot();
+    const nextFuture = currentHistory.future.slice(0, -1);
+    const nextPast =
+      currentHistory.past.length >= MAX_HISTORY_STEPS
+        ? [
+            ...currentHistory.past.slice(currentHistory.past.length - MAX_HISTORY_STEPS + 1),
+            currentSnap,
+          ]
+        : [...currentHistory.past, currentSnap];
+
+    updateHistory({ past: nextPast, future: nextFuture });
+    applySnapshot(target, 'Cambio rehecho.');
   }
 
   function focusCell(targetRow: number, targetCol: number, selectText = true) {
@@ -336,21 +726,40 @@ export function MatrixEditor({
     }, 360);
   }
 
-  function commitPaste(block: string[][], anchor: CellCoord, replaceAll: boolean) {
+  function commitPaste(
+    block: string[][],
+    anchor: CellCoord,
+    replaceAll: boolean,
+    mode: 'paste' | 'drop' = 'paste',
+  ) {
+    commitPendingCellEdit();
     const { grid: currentGrid, selectedRange: currentSelection, onChange: notify } =
       latestRef.current;
+    const before = captureSnapshot();
+    const effectiveSelection = replaceAll || mode === 'drop' ? null : currentSelection;
     const result = applyMatrixPaste(
       currentGrid,
       block,
       anchor,
-      replaceAll ? null : currentSelection,
+      effectiveSelection,
       replaceAll,
       MAX_MATRIX_DIM,
     );
 
     const nextRows = result.grid.length;
     const nextCols = result.grid[0]?.length ?? 1;
-    setCellIds((prev) => reconcileCellIds(prev, nextRows, nextCols));
+    const nextCellIds = reconcileCellIds(latestRef.current.cellIds, nextRows, nextCols);
+    const nextRowIds = reconcileAxisIds(latestRef.current.rowIds, nextRows, 'r-');
+    const nextColIds = reconcileAxisIds(latestRef.current.colIds, nextCols, 'k-');
+
+    pushUndoSnapshot(before, result.grid);
+    setCellIds(nextCellIds);
+    setRowIds(nextRowIds);
+    setColIds(nextColIds);
+    latestRef.current.grid = result.grid;
+    latestRef.current.cellIds = nextCellIds;
+    latestRef.current.rowIds = nextRowIds;
+    latestRef.current.colIds = nextColIds;
     notify(result.grid);
 
     const isMultiCell =
@@ -375,7 +784,7 @@ export function MatrixEditor({
     }
 
     triggerPasteFlash(result.pastedRange);
-    setStatusMessage(buildPasteStatusMessage(result));
+    setStatusMessage(buildPasteStatusMessage(result, mode));
 
     if (result.invalidKeys.size > 0) {
       const checked = parseGrid(result.grid);
@@ -389,11 +798,16 @@ export function MatrixEditor({
   }
 
   function performBlockSwap(sourceRange: CellRange, targetTopLeft: CellCoord) {
+    commitPendingCellEdit();
     const { grid: currentGrid, cellIds: currentIds, onChange: notify } = latestRef.current;
+    const before = captureSnapshot();
     const nextGrid = swapBlocks(currentGrid, sourceRange, targetTopLeft);
     const nextIds = swapBlocks(currentIds, sourceRange, targetTopLeft);
 
+    pushUndoSnapshot(before, nextGrid);
     setCellIds(nextIds);
+    latestRef.current.grid = nextGrid;
+    latestRef.current.cellIds = nextIds;
     notify(nextGrid);
     syncLocalValidation(nextGrid);
 
@@ -432,13 +846,27 @@ export function MatrixEditor({
   }
 
   function performRowSwap(rowA: number, rowB: number, focusHeader = false) {
-    const { grid: currentGrid, cellIds: currentIds, cols: currentCols, onChange: notify } =
-      latestRef.current;
+    commitPendingCellEdit();
+    const {
+      grid: currentGrid,
+      cellIds: currentIds,
+      rowIds: currentRowIds,
+      cols: currentCols,
+      onChange: notify,
+    } = latestRef.current;
     if (rowA === rowB || rowB < 0 || rowB >= currentGrid.length) return;
 
+    const before = captureSnapshot();
     const nextGrid = swapRows(currentGrid, rowA, rowB);
     const nextIds = swapRows(currentIds, rowA, rowB);
+    const nextRowIds = swapListItems(currentRowIds, rowA, rowB);
+
+    pushUndoSnapshot(before, nextGrid);
     setCellIds(nextIds);
+    setRowIds(nextRowIds);
+    latestRef.current.grid = nextGrid;
+    latestRef.current.cellIds = nextIds;
+    latestRef.current.rowIds = nextRowIds;
     notify(nextGrid);
     syncLocalValidation(nextGrid);
 
@@ -461,14 +889,28 @@ export function MatrixEditor({
   }
 
   function performColSwap(colA: number, colB: number, focusHeader = false) {
-    const { grid: currentGrid, cellIds: currentIds, rows: currentRows, onChange: notify } =
-      latestRef.current;
+    commitPendingCellEdit();
+    const {
+      grid: currentGrid,
+      cellIds: currentIds,
+      colIds: currentColIds,
+      rows: currentRows,
+      onChange: notify,
+    } = latestRef.current;
     const currentCols = currentGrid[0]?.length ?? 0;
     if (colA === colB || colB < 0 || colB >= currentCols) return;
 
+    const before = captureSnapshot();
     const nextGrid = swapCols(currentGrid, colA, colB);
     const nextIds = swapCols(currentIds, colA, colB);
+    const nextColIds = swapListItems(currentColIds, colA, colB);
+
+    pushUndoSnapshot(before, nextGrid);
     setCellIds(nextIds);
+    setColIds(nextColIds);
+    latestRef.current.grid = nextGrid;
+    latestRef.current.cellIds = nextIds;
+    latestRef.current.colIds = nextColIds;
     notify(nextGrid);
     syncLocalValidation(nextGrid);
 
@@ -486,6 +928,223 @@ export function MatrixEditor({
     if (focusHeader) {
       window.requestAnimationFrame(() => {
         colHeaderRefs.current.get(colB)?.focus();
+      });
+    }
+  }
+
+  function performDeleteRows(startRow: number, endRow: number) {
+    commitPendingCellEdit();
+    const {
+      grid: currentGrid,
+      cellIds: currentCellIds,
+      rowIds: currentRowIds,
+      safeActiveCell: currentActive,
+      onChange: notify,
+    } = latestRef.current;
+    const currentRows = currentGrid.length;
+    const from = Math.max(0, Math.min(startRow, endRow));
+    const to = Math.min(currentRows - 1, Math.max(startRow, endRow));
+    const count = to - from + 1;
+
+    if (currentRows - count < MIN_MATRIX_DIM) {
+      setStatusMessage('La matriz debe conservar al menos 1 fila.');
+      return;
+    }
+
+    const before = captureSnapshot();
+    const indices = Array.from({ length: count }, (_, idx) => from + idx);
+    const removedSet = new Set(indices);
+    const nextGrid = deleteRows(currentGrid, indices);
+    const nextCellIds = deleteRows(currentCellIds, indices);
+    const nextRowIds = currentRowIds.filter((_, idx) => !removedSet.has(idx));
+
+    pushUndoSnapshot(before, nextGrid);
+    setCellIds(nextCellIds);
+    setRowIds(nextRowIds);
+    latestRef.current.grid = nextGrid;
+    latestRef.current.cellIds = nextCellIds;
+    latestRef.current.rowIds = nextRowIds;
+    notify(nextGrid);
+    syncLocalValidation(nextGrid);
+    clearSelection();
+
+    const focusTarget: CellCoord = {
+      row: Math.min(from, nextGrid.length - 1),
+      col: Math.min(currentActive.col, (nextGrid[0]?.length ?? 1) - 1),
+    };
+    setActiveCell(focusTarget);
+    setStatusMessage(
+      count === 1 ? `Se eliminó la fila ${from + 1}.` : `Se eliminaron ${count} filas.`,
+      true,
+    );
+    window.requestAnimationFrame(() => {
+      focusCell(focusTarget.row, focusTarget.col, false);
+    });
+  }
+
+  function performDeleteCols(startCol: number, endCol: number) {
+    commitPendingCellEdit();
+    const {
+      grid: currentGrid,
+      cellIds: currentCellIds,
+      colIds: currentColIds,
+      safeActiveCell: currentActive,
+      onChange: notify,
+    } = latestRef.current;
+    const currentCols = currentGrid[0]?.length ?? 1;
+    const from = Math.max(0, Math.min(startCol, endCol));
+    const to = Math.min(currentCols - 1, Math.max(startCol, endCol));
+    const count = to - from + 1;
+
+    if (currentCols - count < MIN_MATRIX_DIM) {
+      setStatusMessage('La matriz debe conservar al menos 1 columna.');
+      return;
+    }
+
+    const before = captureSnapshot();
+    const indices = Array.from({ length: count }, (_, idx) => from + idx);
+    const removedSet = new Set(indices);
+    const nextGrid = deleteCols(currentGrid, indices);
+    const nextCellIds = deleteCols(currentCellIds, indices);
+    const nextColIds = currentColIds.filter((_, idx) => !removedSet.has(idx));
+
+    pushUndoSnapshot(before, nextGrid);
+    setCellIds(nextCellIds);
+    setColIds(nextColIds);
+    latestRef.current.grid = nextGrid;
+    latestRef.current.cellIds = nextCellIds;
+    latestRef.current.colIds = nextColIds;
+    notify(nextGrid);
+    syncLocalValidation(nextGrid);
+    clearSelection();
+
+    const focusTarget: CellCoord = {
+      row: Math.min(currentActive.row, nextGrid.length - 1),
+      col: Math.min(from, (nextGrid[0]?.length ?? 1) - 1),
+    };
+    setActiveCell(focusTarget);
+    setStatusMessage(
+      count === 1 ? `Se eliminó la columna ${from + 1}.` : `Se eliminaron ${count} columnas.`,
+      true,
+    );
+    window.requestAnimationFrame(() => {
+      focusCell(focusTarget.row, focusTarget.col, false);
+    });
+  }
+
+  function performInsertRow(insertIndex: number) {
+    commitPendingCellEdit();
+    const {
+      grid: currentGrid,
+      cellIds: currentCellIds,
+      rowIds: currentRowIds,
+      safeActiveCell: currentActive,
+      onChange: notify,
+    } = latestRef.current;
+    if (currentGrid.length >= MAX_MATRIX_DIM) {
+      setStatusMessage(`El máximo es ${MAX_MATRIX_DIM} filas.`);
+      return;
+    }
+
+    const safeIndex = Math.max(0, Math.min(currentGrid.length, insertIndex));
+    const before = captureSnapshot();
+    const nextId = createCellIdGenerator(currentCellIds);
+    const nextGrid = insertRowAt(currentGrid, safeIndex, () => '0');
+    const nextCellIds = insertRowAt(currentCellIds, safeIndex, () => nextId());
+    const nextRowIds = [...currentRowIds];
+    nextRowIds.splice(safeIndex, 0, createNextAxisId(currentRowIds, 'r-'));
+
+    pushUndoSnapshot(before, nextGrid);
+    setCellIds(nextCellIds);
+    setRowIds(nextRowIds);
+    latestRef.current.grid = nextGrid;
+    latestRef.current.cellIds = nextCellIds;
+    latestRef.current.rowIds = nextRowIds;
+    notify(nextGrid);
+    syncLocalValidation(nextGrid);
+    clearSelection();
+
+    const nextCols = nextGrid[0]?.length ?? 1;
+    const focusTarget: CellCoord = {
+      row: safeIndex,
+      col: Math.min(currentActive.col, nextCols - 1),
+    };
+    setActiveCell(focusTarget);
+    triggerPasteFlash({
+      startRow: safeIndex,
+      endRow: safeIndex,
+      startCol: 0,
+      endCol: nextCols - 1,
+    });
+    setStatusMessage(`Fila ${safeIndex + 1} insertada.`);
+    window.requestAnimationFrame(() => {
+      focusCell(focusTarget.row, focusTarget.col, true);
+    });
+  }
+
+  function performInsertCol(insertIndex: number) {
+    commitPendingCellEdit();
+    const {
+      grid: currentGrid,
+      cellIds: currentCellIds,
+      colIds: currentColIds,
+      safeActiveCell: currentActive,
+      onChange: notify,
+    } = latestRef.current;
+    const currentCols = currentGrid[0]?.length ?? 1;
+    if (currentCols >= MAX_MATRIX_DIM) {
+      setStatusMessage(`El máximo es ${MAX_MATRIX_DIM} columnas.`);
+      return;
+    }
+
+    const safeIndex = Math.max(0, Math.min(currentCols, insertIndex));
+    const before = captureSnapshot();
+    const nextId = createCellIdGenerator(currentCellIds);
+    const nextGrid = insertColAt(currentGrid, safeIndex, () => '0');
+    const nextCellIds = insertColAt(currentCellIds, safeIndex, () => nextId());
+    const nextColIds = [...currentColIds];
+    nextColIds.splice(safeIndex, 0, createNextAxisId(currentColIds, 'k-'));
+
+    pushUndoSnapshot(before, nextGrid);
+    setCellIds(nextCellIds);
+    setColIds(nextColIds);
+    latestRef.current.grid = nextGrid;
+    latestRef.current.cellIds = nextCellIds;
+    latestRef.current.colIds = nextColIds;
+    notify(nextGrid);
+    syncLocalValidation(nextGrid);
+    clearSelection();
+
+    const focusTarget: CellCoord = {
+      row: Math.min(currentActive.row, nextGrid.length - 1),
+      col: safeIndex,
+    };
+    setActiveCell(focusTarget);
+    triggerPasteFlash({
+      startRow: 0,
+      endRow: nextGrid.length - 1,
+      startCol: safeIndex,
+      endCol: safeIndex,
+    });
+    setStatusMessage(`Columna ${safeIndex + 1} insertada.`);
+    window.requestAnimationFrame(() => {
+      focusCell(focusTarget.row, focusTarget.col, true);
+    });
+  }
+
+  function performClearRange(range: CellRange, focusAfter?: CellCoord) {
+    commitPendingCellEdit();
+    const before = captureSnapshot();
+    const cleared = clearRangeToZero(latestRef.current.grid, range);
+    pushUndoSnapshot(before, cleared);
+    latestRef.current.grid = cleared;
+    latestRef.current.onChange(cleared);
+    syncLocalValidation(cleared);
+    const isSingle = range.startRow === range.endRow && range.startCol === range.endCol;
+    setStatusMessage(isSingle ? 'Valor borrado.' : 'Rango reiniciado a cero.');
+    if (focusAfter) {
+      window.requestAnimationFrame(() => {
+        focusCell(focusAfter.row, focusAfter.col, true);
       });
     }
   }
@@ -785,8 +1444,278 @@ export function MatrixEditor({
     };
   }, [isDragging, idPrefix]);
 
+  // Efecto para enfocar el menú contextual al abrirse y cerrarlo al hacer clic fuera.
+  useEffect(() => {
+    if (!contextMenu) return;
+
+    const frame = window.requestAnimationFrame(() => {
+      const firstEnabled = contextMenuRef.current?.querySelector<HTMLButtonElement>(
+        '[role="menuitem"]:not([disabled])',
+      );
+      firstEnabled?.focus();
+    });
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        contextMenuRef.current &&
+        event.target instanceof Node &&
+        contextMenuRef.current.contains(event.target)
+      ) {
+        return;
+      }
+      setContextMenu(null);
+    };
+
+    const handleClose = () => setContextMenu(null);
+
+    window.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('resize', handleClose);
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('resize', handleClose);
+    };
+  }, [contextMenu]);
+
+  function openContextMenuAt(x: number, y: number, targetRange: CellRange, returnFocus: CellCoord) {
+    setContextMenu({ x, y, targetRange, returnFocus });
+  }
+
+  function closeContextMenuAndReturnFocus() {
+    if (!contextMenu) return;
+    const target = clampCoord(contextMenu.returnFocus, rows, cols);
+    setContextMenu(null);
+    window.requestAnimationFrame(() => {
+      focusCell(target.row, target.col, false);
+    });
+  }
+
+  function handleCellContextMenu(
+    event: ReactMouseEvent<HTMLElement>,
+    rowIdx: number,
+    colIdx: number,
+  ) {
+    event.preventDefault();
+    const targetRange: CellRange =
+      selectedRange !== null && isCellInRange(rowIdx, colIdx, selectedRange)
+        ? selectedRange
+        : { startRow: rowIdx, endRow: rowIdx, startCol: colIdx, endCol: colIdx };
+
+    if (selectedRange === null || !isCellInRange(rowIdx, colIdx, selectedRange)) {
+      setActiveCell({ row: rowIdx, col: colIdx });
+      clearSelection();
+    }
+    openContextMenuAt(event.clientX, event.clientY, targetRange, { row: rowIdx, col: colIdx });
+  }
+
+  function handleRowHeaderContextMenu(
+    event: ReactMouseEvent<HTMLButtonElement>,
+    rowIdx: number,
+  ) {
+    event.preventDefault();
+    const targetRange: CellRange =
+      selectedRange !== null &&
+      isFullRowSelection(selectedRange, cols) &&
+      rowIdx >= selectedRange.startRow &&
+      rowIdx <= selectedRange.endRow
+        ? selectedRange
+        : { startRow: rowIdx, endRow: rowIdx, startCol: 0, endCol: cols - 1 };
+
+    if (
+      selectedRange === null ||
+      !isFullRowSelection(selectedRange, cols) ||
+      rowIdx < selectedRange.startRow ||
+      rowIdx > selectedRange.endRow
+    ) {
+      setActiveCell({ row: rowIdx, col: 0 });
+      setSelectionAnchor({ row: rowIdx, col: 0 });
+      setSelectionEnd({ row: rowIdx, col: cols - 1 });
+    }
+    openContextMenuAt(event.clientX, event.clientY, targetRange, { row: rowIdx, col: 0 });
+  }
+
+  function handleColHeaderContextMenu(
+    event: ReactMouseEvent<HTMLButtonElement>,
+    colIdx: number,
+  ) {
+    event.preventDefault();
+    const targetRange: CellRange =
+      selectedRange !== null &&
+      isFullColSelection(selectedRange, rows) &&
+      colIdx >= selectedRange.startCol &&
+      colIdx <= selectedRange.endCol
+        ? selectedRange
+        : { startRow: 0, endRow: rows - 1, startCol: colIdx, endCol: colIdx };
+
+    if (
+      selectedRange === null ||
+      !isFullColSelection(selectedRange, rows) ||
+      colIdx < selectedRange.startCol ||
+      colIdx > selectedRange.endCol
+    ) {
+      setActiveCell({ row: 0, col: colIdx });
+      setSelectionAnchor({ row: 0, col: colIdx });
+      setSelectionEnd({ row: rows - 1, col: colIdx });
+    }
+    openContextMenuAt(event.clientX, event.clientY, targetRange, { row: 0, col: colIdx });
+  }
+
+  function handleContextMenuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const menuEl = contextMenuRef.current;
+    if (!menuEl) return;
+
+    if (event.key === 'Escape' || event.key === 'Tab') {
+      event.preventDefault();
+      closeContextMenuAndReturnFocus();
+      return;
+    }
+
+    const enabledItems = Array.from(
+      menuEl.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])'),
+    );
+    if (enabledItems.length === 0) return;
+
+    const currentIndex = enabledItems.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      const nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % enabledItems.length;
+      enabledItems[nextIndex].focus();
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      const prevIndex =
+        currentIndex <= 0 ? enabledItems.length - 1 : currentIndex - 1;
+      enabledItems[prevIndex].focus();
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      enabledItems[0].focus();
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      enabledItems[enabledItems.length - 1].focus();
+    }
+  }
+
+  function applyDroppedText(
+    plainText: string,
+    htmlText: string | undefined,
+    anchor: ExternalDropAnchor,
+  ) {
+    const parsed = parseMatrixInput(plainText, htmlText);
+    if (!parsed || !isRecognizableMatrixData(parsed)) {
+      setStatusMessage('No reconocimos una matriz en lo que soltaste.');
+      return;
+    }
+
+    const replaceAll = anchor.kind === 'corner';
+    const anchorCoord: CellCoord =
+      anchor.kind === 'cell' ? anchor.coord : { row: 0, col: 0 };
+    commitPaste(parsed.cells, anchorCoord, replaceAll, 'drop');
+    setPasteError(null);
+  }
+
+  function handleGridDragEnterCapture(event: ReactDragEvent<HTMLDivElement>) {
+    if (dragStateRef.current !== null || !hasExternalDropPayload(event.dataTransfer)) {
+      return;
+    }
+    event.preventDefault();
+    const resolved = resolveDropAnchor(event.target, event.clientX, event.clientY, idPrefix);
+    updateExternalDrop(resolved ?? externalDropRef.current ?? { kind: 'grid' });
+  }
+
+  function handleGridDragOverCapture(event: ReactDragEvent<HTMLDivElement>) {
+    if (dragStateRef.current !== null || !hasExternalDropPayload(event.dataTransfer)) {
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    const resolved = resolveDropAnchor(event.target, event.clientX, event.clientY, idPrefix);
+    if (resolved) {
+      updateExternalDrop(resolved);
+    } else if (externalDropRef.current === null) {
+      updateExternalDrop({ kind: 'grid' });
+    }
+  }
+
+  function handleGridDragLeave(event: ReactDragEvent<HTMLDivElement>) {
+    if (externalDropRef.current === null) return;
+    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) {
+      return;
+    }
+    updateExternalDrop(null);
+  }
+
+  function handleGridDropCapture(event: ReactDragEvent<HTMLDivElement>) {
+    if (dragStateRef.current !== null || !hasExternalDropPayload(event.dataTransfer)) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+
+    const anchor =
+      resolveDropAnchor(event.target, event.clientX, event.clientY, idPrefix) ??
+      externalDropRef.current ?? { kind: 'cell', coord: latestRef.current.safeActiveCell };
+    updateExternalDrop(null);
+
+    const files = Array.from(event.dataTransfer.files);
+    if (files.length > 0) {
+      const supportedFile = files.find(isSupportedDropFile);
+      if (!supportedFile) {
+        setStatusMessage('No reconocimos una matriz en lo que soltaste.');
+        return;
+      }
+      void supportedFile
+        .text()
+        .then((content) => applyDroppedText(content, undefined, anchor))
+        .catch(() => {
+          setStatusMessage('No reconocimos una matriz en lo que soltaste.');
+        });
+      return;
+    }
+
+    const plain = event.dataTransfer.getData('text/plain');
+    const html = event.dataTransfer.getData('text/html');
+    applyDroppedText(plain, html || undefined, anchor);
+  }
+
+  function handleEditorKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    // No interceptar Ctrl+Z/Y cuando se edita el área de pegado o un campo externo del encabezado.
+    if (event.target instanceof HTMLTextAreaElement) return;
+    if (
+      event.target instanceof HTMLInputElement &&
+      event.target.dataset.matrixInput !== 'true'
+    ) {
+      return;
+    }
+
+    const key = event.key.toLowerCase();
+    if (key === 'z' && !event.shiftKey) {
+      event.preventDefault();
+      handleUndo();
+      return;
+    }
+    if ((key === 'z' && event.shiftKey) || (key === 'y' && !event.shiftKey)) {
+      event.preventDefault();
+      handleRedo();
+    }
+  }
+
   function handleDimensionChange(nextRows: number, nextCols: number) {
+    commitPendingCellEdit();
+    const before = captureSnapshot();
     const resized = resizeGrid(grid, nextRows, nextCols);
+    const nextCellIds = reconcileCellIds(cellIds, resized.length, resized[0]?.length ?? 1);
+    const nextRowIds = reconcileAxisIds(rowIds, resized.length, 'r-');
+    const nextColIds = reconcileAxisIds(colIds, resized[0]?.length ?? 1, 'k-');
+
+    pushUndoSnapshot(before, resized);
+    setCellIds(nextCellIds);
+    setRowIds(nextRowIds);
+    setColIds(nextColIds);
+    latestRef.current.grid = resized;
+    latestRef.current.cellIds = nextCellIds;
+    latestRef.current.rowIds = nextRowIds;
+    latestRef.current.colIds = nextColIds;
     onChange(resized);
     clearSelection();
     syncLocalValidation(resized);
@@ -794,10 +1723,38 @@ export function MatrixEditor({
   }
 
   function handleCellChange(rowIdx: number, colIdx: number, value: string) {
+    const existingSession = editSessionRef.current;
+    if (
+      !existingSession ||
+      existingSession.coord.row !== rowIdx ||
+      existingSession.coord.col !== colIdx
+    ) {
+      if (existingSession) {
+        pushUndoSnapshot(existingSession.beforeSnapshot, grid);
+      }
+      editSessionRef.current = {
+        coord: { row: rowIdx, col: colIdx },
+        beforeSnapshot: {
+          grid: cloneGrid(grid),
+          cellIds: cloneGrid(cellIds),
+          rowIds: [...rowIds],
+          colIds: [...colIds],
+          activeCell: { row: rowIdx, col: colIdx },
+          selectionAnchor: selectionAnchor ? { ...selectionAnchor } : null,
+          selectionEnd: selectionEnd ? { ...selectionEnd } : null,
+        },
+      };
+    }
+
     const next = grid.map((row, r) =>
       r === rowIdx ? row.map((cell, c) => (c === colIdx ? value : cell)) : row,
     );
+    const activeSession = editSessionRef.current;
+    setHasPendingEdit(
+      activeSession !== null && !gridsEqual(activeSession.beforeSnapshot.grid, next),
+    );
     clearSelection();
+    latestRef.current.grid = next;
     onChange(next);
     syncLocalValidation(next);
   }
@@ -890,6 +1847,41 @@ export function MatrixEditor({
     event: KeyboardEvent<HTMLButtonElement>,
     rowIdx: number,
   ) {
+    if (isContextMenuShortcut(event)) {
+      event.preventDefault();
+      const rect = event.currentTarget.getBoundingClientRect();
+      const targetRange: CellRange =
+        selectedRange !== null &&
+        isFullRowSelection(selectedRange, cols) &&
+        rowIdx >= selectedRange.startRow &&
+        rowIdx <= selectedRange.endRow
+          ? selectedRange
+          : { startRow: rowIdx, endRow: rowIdx, startCol: 0, endCol: cols - 1 };
+      openContextMenuAt(rect.right + 4, rect.top, targetRange, { row: rowIdx, col: 0 });
+      return;
+    }
+
+    if (isDeleteShortcut(event)) {
+      event.preventDefault();
+      if (
+        selectedRange !== null &&
+        isFullRowSelection(selectedRange, cols) &&
+        rowIdx >= selectedRange.startRow &&
+        rowIdx <= selectedRange.endRow
+      ) {
+        performDeleteRows(selectedRange.startRow, selectedRange.endRow);
+      } else {
+        performDeleteRows(rowIdx, rowIdx);
+      }
+      return;
+    }
+
+    if (isInsertShortcut(event)) {
+      event.preventDefault();
+      performInsertRow(rowIdx);
+      return;
+    }
+
     if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
       event.preventDefault();
       const targetRow = event.key === 'ArrowUp' ? rowIdx - 1 : rowIdx + 1;
@@ -929,6 +1921,41 @@ export function MatrixEditor({
     event: KeyboardEvent<HTMLButtonElement>,
     colIdx: number,
   ) {
+    if (isContextMenuShortcut(event)) {
+      event.preventDefault();
+      const rect = event.currentTarget.getBoundingClientRect();
+      const targetRange: CellRange =
+        selectedRange !== null &&
+        isFullColSelection(selectedRange, rows) &&
+        colIdx >= selectedRange.startCol &&
+        colIdx <= selectedRange.endCol
+          ? selectedRange
+          : { startRow: 0, endRow: rows - 1, startCol: colIdx, endCol: colIdx };
+      openContextMenuAt(rect.left, rect.bottom + 4, targetRange, { row: 0, col: colIdx });
+      return;
+    }
+
+    if (isDeleteShortcut(event)) {
+      event.preventDefault();
+      if (
+        selectedRange !== null &&
+        isFullColSelection(selectedRange, rows) &&
+        colIdx >= selectedRange.startCol &&
+        colIdx <= selectedRange.endCol
+      ) {
+        performDeleteCols(selectedRange.startCol, selectedRange.endCol);
+      } else {
+        performDeleteCols(colIdx, colIdx);
+      }
+      return;
+    }
+
+    if (isInsertShortcut(event)) {
+      event.preventDefault();
+      performInsertCol(colIdx);
+      return;
+    }
+
     if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       event.preventDefault();
       const targetCol = event.key === 'ArrowLeft' ? colIdx - 1 : colIdx + 1;
@@ -975,6 +2002,58 @@ export function MatrixEditor({
     const selEnd = input.selectionEnd;
     const allSelected = selStart === 0 && selEnd === valueLen;
 
+    // Tecla Menú o Shift+F10 abre el menú contextual junto a la celda activa.
+    if (isContextMenuShortcut(event)) {
+      event.preventDefault();
+      const rect = input.getBoundingClientRect();
+      const targetRange: CellRange =
+        selectedRange !== null && isCellInRange(rowIdx, colIdx, selectedRange)
+          ? selectedRange
+          : { startRow: rowIdx, endRow: rowIdx, startCol: colIdx, endCol: colIdx };
+      openContextMenuAt(rect.left + 8, rect.bottom + 4, targetRange, { row: rowIdx, col: colIdx });
+      return;
+    }
+
+    // Ctrl+- elimina filas o columnas completas seleccionadas.
+    if (isDeleteShortcut(event) && selectedRange !== null) {
+      const fullRows = isFullRowSelection(selectedRange, cols);
+      const fullCols = isFullColSelection(selectedRange, rows);
+      if (fullRows && !fullCols) {
+        event.preventDefault();
+        performDeleteRows(selectedRange.startRow, selectedRange.endRow);
+        return;
+      }
+      if (fullCols && !fullRows) {
+        event.preventDefault();
+        performDeleteCols(selectedRange.startCol, selectedRange.endCol);
+        return;
+      }
+      if (fullRows && fullCols) {
+        event.preventDefault();
+        setStatusMessage('La matriz debe conservar al menos 1 fila y 1 columna.');
+        return;
+      }
+    }
+
+    // Ctrl+Shift+= inserta fila o columna según la selección actual.
+    if (isInsertShortcut(event)) {
+      event.preventDefault();
+      const fullRows = isFullRowSelection(selectedRange, cols);
+      const fullCols = isFullColSelection(selectedRange, rows);
+      if (selectedRange !== null && fullRows && !fullCols) {
+        performInsertRow(selectedRange.startRow);
+      } else if (selectedRange !== null && fullCols && !fullRows) {
+        performInsertCol(selectedRange.startCol);
+      } else if (rows < MAX_MATRIX_DIM) {
+        performInsertRow(selectedRange ? selectedRange.startRow : rowIdx);
+      } else if (cols < MAX_MATRIX_DIM) {
+        performInsertCol(selectedRange ? selectedRange.startCol : colIdx);
+      } else {
+        setStatusMessage(`El máximo es ${MAX_MATRIX_DIM}×${MAX_MATRIX_DIM}.`);
+      }
+      return;
+    }
+
     // Ctrl+A / Cmd+A dentro de la grilla selecciona toda la matriz.
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
       event.preventDefault();
@@ -998,9 +2077,22 @@ export function MatrixEditor({
         return;
       }
 
-      const nextGrid = swapCells(grid, { row: rowIdx, col: colIdx }, { row: targetRow, col: targetCol });
-      const nextIds = swapCells(cellIds, { row: rowIdx, col: colIdx }, { row: targetRow, col: targetCol });
+      commitPendingCellEdit();
+      const before = captureSnapshot();
+      const nextGrid = swapCells(
+        latestRef.current.grid,
+        { row: rowIdx, col: colIdx },
+        { row: targetRow, col: targetCol },
+      );
+      const nextIds = swapCells(
+        latestRef.current.cellIds,
+        { row: rowIdx, col: colIdx },
+        { row: targetRow, col: targetCol },
+      );
+      pushUndoSnapshot(before, nextGrid);
       setCellIds(nextIds);
+      latestRef.current.grid = nextGrid;
+      latestRef.current.cellIds = nextIds;
       onChange(nextGrid);
       syncLocalValidation(nextGrid);
       clearSelection();
@@ -1063,10 +2155,7 @@ export function MatrixEditor({
     // Supr o Retroceso con un rango seleccionado reinicia ese rango a cero.
     if ((event.key === 'Delete' || event.key === 'Backspace') && selectedRange !== null) {
       event.preventDefault();
-      const cleared = clearRangeToZero(grid, selectedRange);
-      onChange(cleared);
-      syncLocalValidation(cleared);
-      setStatusMessage('Rango reiniciado a cero.');
+      performClearRange(selectedRange);
       return;
     }
 
@@ -1078,6 +2167,7 @@ export function MatrixEditor({
 
     if (event.key === 'ArrowUp' && rowIdx > 0) {
       event.preventDefault();
+      commitPendingCellEdit();
       clearSelection();
       setActiveCell({ row: rowIdx - 1, col: colIdx });
       focusCell(rowIdx - 1, colIdx);
@@ -1086,6 +2176,7 @@ export function MatrixEditor({
 
     if (event.key === 'ArrowDown' && rowIdx < rows - 1) {
       event.preventDefault();
+      commitPendingCellEdit();
       clearSelection();
       setActiveCell({ row: rowIdx + 1, col: colIdx });
       focusCell(rowIdx + 1, colIdx);
@@ -1095,11 +2186,13 @@ export function MatrixEditor({
     if (event.key === 'ArrowLeft' && (allSelected || (selStart === 0 && selEnd === 0))) {
       if (colIdx > 0) {
         event.preventDefault();
+        commitPendingCellEdit();
         clearSelection();
         setActiveCell({ row: rowIdx, col: colIdx - 1 });
         focusCell(rowIdx, colIdx - 1);
       } else if (rowIdx > 0) {
         event.preventDefault();
+        commitPendingCellEdit();
         clearSelection();
         setActiveCell({ row: rowIdx - 1, col: cols - 1 });
         focusCell(rowIdx - 1, cols - 1);
@@ -1113,11 +2206,13 @@ export function MatrixEditor({
     ) {
       if (colIdx < cols - 1) {
         event.preventDefault();
+        commitPendingCellEdit();
         clearSelection();
         setActiveCell({ row: rowIdx, col: colIdx + 1 });
         focusCell(rowIdx, colIdx + 1);
       } else if (rowIdx < rows - 1) {
         event.preventDefault();
+        commitPendingCellEdit();
         clearSelection();
         setActiveCell({ row: rowIdx + 1, col: 0 });
         focusCell(rowIdx + 1, 0);
@@ -1127,6 +2222,7 @@ export function MatrixEditor({
 
     if (event.key === 'Enter') {
       event.preventDefault();
+      commitPendingCellEdit();
       clearSelection();
       if (colIdx < cols - 1) {
         setActiveCell({ row: rowIdx, col: colIdx + 1 });
@@ -1206,10 +2302,40 @@ export function MatrixEditor({
   }
 
   function handleClearZeros() {
-    onChange(createZeroGrid(rows, cols));
+    commitPendingCellEdit();
+    const before = captureSnapshot();
+    const zeros = createZeroGrid(rows, cols);
+    pushUndoSnapshot(before, zeros);
+    latestRef.current.grid = zeros;
+    onChange(zeros);
     clearSelection();
     clearLocalValidation();
     setStatusMessage('Celdas reiniciadas a cero.');
+  }
+
+  function handleApplyPreset(values: number[][], displayLabel: string, displayShape: string) {
+    commitPendingCellEdit();
+    const before = captureSnapshot();
+    const nextGrid = matrixToGrid(values);
+    const nextRows = nextGrid.length;
+    const nextCols = nextGrid[0]?.length ?? 1;
+    const nextCellIds = reconcileCellIds(cellIds, nextRows, nextCols);
+    const nextRowIds = reconcileAxisIds(rowIds, nextRows, 'r-');
+    const nextColIds = reconcileAxisIds(colIds, nextCols, 'k-');
+
+    pushUndoSnapshot(before, nextGrid);
+    setCellIds(nextCellIds);
+    setRowIds(nextRowIds);
+    setColIds(nextColIds);
+    latestRef.current.grid = nextGrid;
+    latestRef.current.cellIds = nextCellIds;
+    latestRef.current.rowIds = nextRowIds;
+    latestRef.current.colIds = nextColIds;
+    onChange(nextGrid);
+    clearSelection();
+    clearLocalValidation();
+    setPasteError(null);
+    setStatusMessage(`Ejemplo ${displayLabel} ${displayShape} cargado.`);
   }
 
   // Calcular rango visual de destino mientras se arrastra un bloque de celdas.
@@ -1231,9 +2357,25 @@ export function MatrixEditor({
   }, [dragState]);
 
   const effectiveValidationMessage = localInvalidMessage;
+  const canUndo = history.past.length > 0 || hasPendingEdit;
+  const canRedo = history.future.length > 0;
+
+  const contextMenuPosition = useMemo(() => {
+    if (!contextMenu) return null;
+    const maxX = Math.max(8, window.innerWidth - CONTEXT_MENU_EST_WIDTH - 8);
+    const maxY = Math.max(8, window.innerHeight - CONTEXT_MENU_EST_HEIGHT - 8);
+    return {
+      left: Math.max(8, Math.min(contextMenu.x, maxX)),
+      top: Math.max(8, Math.min(contextMenu.y, maxY)),
+    };
+  }, [contextMenu]);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div
+      ref={editorRootRef}
+      onKeyDown={handleEditorKeyDown}
+      className="flex flex-col gap-4"
+    >
       {/* Cabecera: título o nombre, dimensiones y utilidades compactas */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -1246,7 +2388,31 @@ export function MatrixEditor({
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleUndo}
+            disabled={!canUndo}
+            title="Deshacer (Ctrl+Z)"
+            aria-label="Deshacer"
+            className="inline-flex h-8 items-center justify-center gap-1 rounded-full border border-outline-variant bg-surface-container-low px-2.5 font-label text-label-sm text-on-surface-variant transition-colors duration-150 hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+          >
+            <UndoIcon className="h-3.5 w-3.5 shrink-0" />
+            <span className={compact ? 'sr-only' : 'hidden sm:inline'}>Deshacer</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleRedo}
+            disabled={!canRedo}
+            title="Rehacer (Ctrl+Y)"
+            aria-label="Rehacer"
+            className="inline-flex h-8 items-center justify-center gap-1 rounded-full border border-outline-variant bg-surface-container-low px-2.5 font-label text-label-sm text-on-surface-variant transition-colors duration-150 hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+          >
+            <RedoIcon className="h-3.5 w-3.5 shrink-0" />
+            <span className={compact ? 'sr-only' : 'hidden sm:inline'}>Rehacer</span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -1383,13 +2549,7 @@ export function MatrixEditor({
                 key={preset.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => {
-                  onChange(matrixToGrid(preset.values));
-                  clearSelection();
-                  clearLocalValidation();
-                  setPasteError(null);
-                  setStatusMessage(`Ejemplo ${displayLabel} ${displayShape} cargado.`);
-                }}
+                onClick={() => handleApplyPreset(preset.values, displayLabel, displayShape)}
                 whileTap={reducedMotion ? undefined : { scale: 0.97 }}
                 className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 font-label text-label-sm transition-colors duration-150 cursor-pointer ${
                   active
@@ -1484,287 +2644,384 @@ export function MatrixEditor({
         )}
       </AnimatePresence>
 
-      {/* Grilla de celdas con cabeceras discretas y corchetes matriciales */}
+      {/* Grilla de celdas con cabeceras discretas, corchetes matriciales y zona de soltado externo */}
       <div
-        className={`overflow-x-auto rounded-md border border-outline-variant bg-surface-container-low p-3 sm:p-4 ${
-          isSelectingRange || isDragging ? 'select-none' : ''
-        }`}
+        onDragEnterCapture={handleGridDragEnterCapture}
+        onDragOverCapture={handleGridDragOverCapture}
+        onDragLeave={handleGridDragLeave}
+        onDropCapture={handleGridDropCapture}
+        className="relative"
       >
-        <motion.div
-          layout={reducedMotion ? false : true}
-          transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
-          className="matrix-brackets min-w-full"
+        <AnimatePresence>
+          {externalDrop && (
+            <motion.div
+              key={`${idPrefix}-external-drop-pill`}
+              initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={reducedMotion ? { duration: 0 } : { duration: 0.14, ease: 'easeOut' }}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-1/2 top-2 z-30 -translate-x-1/2 whitespace-nowrap rounded-full border border-primary bg-surface-container-lowest/95 px-3 py-1 font-label text-label-sm text-primary shadow-elevated backdrop-blur-sm"
+            >
+              Suelta para colocar los datos aquí
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <div
+          className={`overflow-x-auto rounded-md border bg-surface-container-low p-3 transition-colors duration-150 sm:p-4 ${
+            externalDrop ? 'border-primary ring-2 ring-primary/20' : 'border-outline-variant'
+          } ${isSelectingRange || isDragging ? 'select-none' : ''}`}
         >
-          <div
-            role="grid"
-            aria-label={`Celdas de ${title}`}
-            className="grid gap-1.5"
-            style={{
-              gridTemplateColumns: `2.15rem repeat(${cols}, minmax(${compact ? '4.25rem' : '4.75rem'}, 1fr))`,
-            }}
+          <motion.div
+            layout={reducedMotion ? false : true}
+            transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+            className="matrix-brackets min-w-full"
           >
-            {/* Cabecera superior: esquina para seleccionar todo y columnas C1..Cn */}
-            <div role="row" className="contents">
-              <div role="columnheader" className="flex items-center justify-center">
-                <button
-                  type="button"
-                  onClick={selectAllCells}
-                  title="Seleccionar toda la matriz (Ctrl+A)"
-                  aria-label={`Seleccionar toda la matriz ${title}`}
-                  className="inline-flex h-6 w-full items-center justify-center rounded-sm border border-outline-variant/60 bg-surface-container text-[10px] font-mono-tabular font-semibold text-on-surface-variant transition-colors hover:border-secondary hover:bg-secondary-container hover:text-on-secondary-container cursor-pointer"
-                >
-                  ⊞
-                </button>
+            <div
+              role="grid"
+              aria-label={`Celdas de ${title}`}
+              className="grid gap-1.5"
+              style={{
+                gridTemplateColumns: `2.5rem repeat(${cols}, minmax(${compact ? '4.25rem' : '4.75rem'}, 1fr))`,
+              }}
+            >
+              {/* Cabecera superior: esquina para seleccionar todo y columnas C1..Cn */}
+              <div role="row" className="contents">
+                <div role="columnheader" className="flex items-center justify-center">
+                  <button
+                    type="button"
+                    data-matrix-select-all="true"
+                    data-matrix-id={idPrefix}
+                    onClick={selectAllCells}
+                    title="Seleccionar toda la matriz (Ctrl+A)"
+                    aria-label={`Seleccionar toda la matriz ${title}`}
+                    className={`inline-flex h-6 w-full items-center justify-center rounded-sm border text-[10px] font-mono-tabular font-semibold transition-colors cursor-pointer ${
+                      externalDrop?.kind === 'corner'
+                        ? 'border-primary bg-primary-container/20 text-primary ring-2 ring-primary/35'
+                        : 'border-outline-variant/60 bg-surface-container text-on-surface-variant hover:border-secondary hover:bg-secondary-container hover:text-on-secondary-container'
+                    }`}
+                  >
+                    ⊞
+                  </button>
+                </div>
+                {Array.from({ length: cols }, (_, colIdx) => {
+                  const colId = colIds[colIdx] ?? `col-fallback-${colIdx}`;
+                  const isColSelected =
+                    selectedRange !== null &&
+                    selectedRange.startRow === 0 &&
+                    selectedRange.endRow === rows - 1 &&
+                    colIdx >= selectedRange.startCol &&
+                    colIdx <= selectedRange.endCol;
+                  const isColDragSource =
+                    dragState?.kind === 'col' && dragState.sourceIndex === colIdx;
+                  const isColDropTarget =
+                    dragState?.kind === 'col' &&
+                    dragState.hoverIndex === colIdx &&
+                    dragState.sourceIndex !== colIdx;
+
+                  return (
+                    <motion.div
+                      key={colId}
+                      role="columnheader"
+                      layout={reducedMotion ? false : 'position'}
+                      initial={reducedMotion ? false : { opacity: 0, scale: 0.94 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      transition={
+                        reducedMotion
+                          ? { duration: 0 }
+                          : { duration: 0.18, ease: [0.2, 0, 0, 1] }
+                      }
+                      className="group/colhdr relative flex"
+                    >
+                      <button
+                        ref={(el) => {
+                          if (el) {
+                            colHeaderRefs.current.set(colIdx, el);
+                          }
+                          return () => {
+                            if (el && colHeaderRefs.current.get(colIdx) === el) {
+                              colHeaderRefs.current.delete(colIdx);
+                            }
+                          };
+                        }}
+                        type="button"
+                        tabIndex={colIdx === 0 ? 0 : -1}
+                        data-matrix-col-header="true"
+                        data-matrix-id={idPrefix}
+                        data-col={colIdx}
+                        onPointerDown={(event) => handleHeaderPointerDown(event, 'col', colIdx)}
+                        onKeyDown={(event) => handleColHeaderKeyDown(event, colIdx)}
+                        onContextMenu={(event) => handleColHeaderContextMenu(event, colIdx)}
+                        title={`Columna C${colIdx + 1}: clic para seleccionar, arrastra o usa Alt+flechas para intercambiar`}
+                        aria-label={`Columna ${colIdx + 1} de ${title}. Presiona Enter para seleccionar o Alt más flechas para intercambiar.`}
+                        className={`font-mono-tabular flex h-6 w-full touch-none items-center justify-center rounded-sm border text-[11px] font-semibold transition-colors duration-150 cursor-grab active:cursor-grabbing ${
+                          isColDropTarget
+                            ? 'border-primary bg-primary-container text-on-primary-container'
+                            : isColDragSource
+                              ? 'border-dashed border-primary bg-surface-container text-primary opacity-65'
+                              : isColSelected
+                                ? 'border-secondary bg-secondary-container text-on-secondary-container'
+                                : 'border-transparent bg-surface-container/70 text-on-surface-variant hover:border-outline-variant hover:bg-surface-container-high hover:text-on-surface'
+                        }`}
+                      >
+                        C{colIdx + 1}
+                      </button>
+                      {cols > MIN_MATRIX_DIM && (
+                        <button
+                          type="button"
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={() => performDeleteCols(colIdx, colIdx)}
+                          title={`Eliminar columna ${colIdx + 1}`}
+                          aria-label={`Eliminar columna ${colIdx + 1}`}
+                          className="pointer-events-none absolute right-0.5 top-1/2 z-10 inline-flex h-4 w-4 -translate-y-1/2 items-center justify-center rounded-full border border-outline-variant/80 bg-surface-container-lowest text-on-surface-variant opacity-0 shadow-card transition-all duration-150 hover:border-error hover:bg-error-container hover:text-on-error-container focus:pointer-events-auto focus:opacity-100 group-hover/colhdr:pointer-events-auto group-hover/colhdr:opacity-100 group-focus-within/colhdr:pointer-events-auto group-focus-within/colhdr:opacity-100 cursor-pointer"
+                        >
+                          <CloseIcon className="h-2.5 w-2.5" />
+                        </button>
+                      )}
+                    </motion.div>
+                  );
+                })}
               </div>
-              {Array.from({ length: cols }, (_, colIdx) => {
-                const isColSelected =
+
+              {/* Filas de datos con cabecera F1..Fn y celdas editables */}
+              {grid.map((row, rowIdx) => {
+                const rowId = rowIds[rowIdx] ?? `row-fallback-${rowIdx}`;
+                const isRowSelected =
                   selectedRange !== null &&
-                  selectedRange.startRow === 0 &&
-                  selectedRange.endRow === rows - 1 &&
-                  colIdx >= selectedRange.startCol &&
-                  colIdx <= selectedRange.endCol;
-                const isColDragSource =
-                  dragState?.kind === 'col' && dragState.sourceIndex === colIdx;
-                const isColDropTarget =
-                  dragState?.kind === 'col' &&
-                  dragState.hoverIndex === colIdx &&
-                  dragState.sourceIndex !== colIdx;
+                  selectedRange.startCol === 0 &&
+                  selectedRange.endCol === cols - 1 &&
+                  rowIdx >= selectedRange.startRow &&
+                  rowIdx <= selectedRange.endRow;
+                const isRowDragSource =
+                  dragState?.kind === 'row' && dragState.sourceIndex === rowIdx;
+                const isRowDropTarget =
+                  dragState?.kind === 'row' &&
+                  dragState.hoverIndex === rowIdx &&
+                  dragState.sourceIndex !== rowIdx;
 
                 return (
-                  <div key={`col-h-${colIdx}`} role="columnheader" className="flex">
-                    <button
-                      ref={(el) => {
-                        if (el) {
-                          colHeaderRefs.current.set(colIdx, el);
-                        } else {
-                          colHeaderRefs.current.delete(colIdx);
-                        }
-                      }}
-                      type="button"
-                      tabIndex={colIdx === 0 ? 0 : -1}
-                      data-matrix-col-header="true"
-                      data-matrix-id={idPrefix}
-                      data-col={colIdx}
-                      onPointerDown={(event) => handleHeaderPointerDown(event, 'col', colIdx)}
-                      onKeyDown={(event) => handleColHeaderKeyDown(event, colIdx)}
-                      title={`Columna C${colIdx + 1}: clic para seleccionar, arrastra o usa Alt+flechas para intercambiar`}
-                      aria-label={`Columna ${colIdx + 1} de ${title}. Presiona Enter para seleccionar o Alt más flechas para intercambiar.`}
-                      className={`font-mono-tabular flex h-6 w-full touch-none items-center justify-center rounded-sm border text-[11px] font-semibold transition-colors duration-150 cursor-grab active:cursor-grabbing ${
-                        isColDropTarget
-                          ? 'border-primary bg-primary-container text-on-primary-container'
-                          : isColDragSource
-                            ? 'border-dashed border-primary bg-surface-container text-primary opacity-65'
-                            : isColSelected
-                              ? 'border-secondary bg-secondary-container text-on-secondary-container'
-                              : 'border-transparent bg-surface-container/70 text-on-surface-variant hover:border-outline-variant hover:bg-surface-container-high hover:text-on-surface'
-                      }`}
+                  <div key={rowId} role="row" className="contents">
+                    <motion.div
+                      role="rowheader"
+                      layout={reducedMotion ? false : 'position'}
+                      initial={reducedMotion ? false : { opacity: 0, scale: 0.94 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      transition={
+                        reducedMotion
+                          ? { duration: 0 }
+                          : { duration: 0.18, ease: [0.2, 0, 0, 1] }
+                      }
+                      className="group/rowhdr relative flex items-stretch"
                     >
-                      C{colIdx + 1}
-                    </button>
+                      <button
+                        ref={(el) => {
+                          if (el) {
+                            rowHeaderRefs.current.set(rowIdx, el);
+                          }
+                          return () => {
+                            if (el && rowHeaderRefs.current.get(rowIdx) === el) {
+                              rowHeaderRefs.current.delete(rowIdx);
+                            }
+                          };
+                        }}
+                        type="button"
+                        tabIndex={rowIdx === 0 ? 0 : -1}
+                        data-matrix-row-header="true"
+                        data-matrix-id={idPrefix}
+                        data-row={rowIdx}
+                        onPointerDown={(event) => handleHeaderPointerDown(event, 'row', rowIdx)}
+                        onKeyDown={(event) => handleRowHeaderKeyDown(event, rowIdx)}
+                        onContextMenu={(event) => handleRowHeaderContextMenu(event, rowIdx)}
+                        title={`Fila F${rowIdx + 1}: clic para seleccionar, arrastra o usa Alt+flechas para intercambiar`}
+                        aria-label={`Fila ${rowIdx + 1} de ${title}. Presiona Enter para seleccionar o Alt más flechas para intercambiar.`}
+                        className={`font-mono-tabular flex w-full touch-none items-center justify-center rounded-sm border text-[11px] font-semibold transition-colors duration-150 cursor-grab active:cursor-grabbing ${
+                          isRowDropTarget
+                            ? 'border-primary bg-primary-container text-on-primary-container'
+                            : isRowDragSource
+                              ? 'border-dashed border-primary bg-surface-container text-primary opacity-65'
+                              : isRowSelected
+                                ? 'border-secondary bg-secondary-container text-on-secondary-container'
+                                : 'border-transparent bg-surface-container/70 text-on-surface-variant hover:border-outline-variant hover:bg-surface-container-high hover:text-on-surface'
+                        }`}
+                      >
+                        F{rowIdx + 1}
+                      </button>
+                      {rows > MIN_MATRIX_DIM && (
+                        <button
+                          type="button"
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={() => performDeleteRows(rowIdx, rowIdx)}
+                          title={`Eliminar fila ${rowIdx + 1}`}
+                          aria-label={`Eliminar fila ${rowIdx + 1}`}
+                          className="pointer-events-none absolute -right-1 -top-1 z-10 inline-flex h-4 w-4 items-center justify-center rounded-full border border-outline-variant/80 bg-surface-container-lowest text-on-surface-variant opacity-0 shadow-card transition-all duration-150 hover:border-error hover:bg-error-container hover:text-on-error-container focus:pointer-events-auto focus:opacity-100 group-hover/rowhdr:pointer-events-auto group-hover/rowhdr:opacity-100 group-focus-within/rowhdr:pointer-events-auto group-focus-within/rowhdr:opacity-100 cursor-pointer"
+                        >
+                          <CloseIcon className="h-2.5 w-2.5" />
+                        </button>
+                      )}
+                    </motion.div>
+
+                    {row.map((cellValue, colIdx) => {
+                      const cellKey = `${rowIdx}-${colIdx}`;
+                      const cellId = cellIds[rowIdx]?.[colIdx] ?? `fallback-${cellKey}`;
+                      const isInvalid =
+                        (invalidKeys?.has(cellKey) ?? false) || localInvalidKeys.has(cellKey);
+                      const isSelected = isCellInRange(rowIdx, colIdx, selectedRange);
+                      const isFlashing = isCellInRange(rowIdx, colIdx, pasteFlashRange);
+                      const isSwapped = swapHighlightKeys.has(cellKey);
+                      const isExternalDropAnchor =
+                        externalDrop?.kind === 'cell' &&
+                        externalDrop.coord.row === rowIdx &&
+                        externalDrop.coord.col === colIdx;
+
+                      const isDragSource =
+                        (dragState?.kind === 'cells' &&
+                          isCellInRange(rowIdx, colIdx, dragState.sourceRange)) ||
+                        isRowDragSource ||
+                        (dragState?.kind === 'col' && dragState.sourceIndex === colIdx);
+
+                      const isValidDropTarget =
+                        (dragState?.kind === 'cells' &&
+                          dragState.targetValidity === 'valid' &&
+                          isCellInRange(rowIdx, colIdx, dragTargetRange)) ||
+                        isRowDropTarget ||
+                        (dragState?.kind === 'col' &&
+                          dragState.hoverIndex === colIdx &&
+                          dragState.sourceIndex !== colIdx);
+
+                      const isInvalidDropTarget =
+                        dragState?.kind === 'cells' &&
+                        dragState.targetValidity === 'invalid' &&
+                        isCellInRange(rowIdx, colIdx, dragTargetRange);
+
+                      let cellToneClass =
+                        'border-outline-variant bg-surface-container-lowest text-on-surface hover:border-outline focus:border-primary focus:ring-2 focus:ring-primary/20';
+
+                      if (isInvalidDropTarget) {
+                        cellToneClass =
+                          'border-error bg-error-container/75 text-on-error-container ring-2 ring-error/40';
+                      } else if (isValidDropTarget) {
+                        cellToneClass =
+                          'border-primary bg-primary-container text-on-primary-container ring-2 ring-primary/35';
+                      } else if (isExternalDropAnchor) {
+                        cellToneClass =
+                          'border-primary bg-primary-container/15 text-on-surface ring-2 ring-primary/35';
+                      } else if (isInvalid) {
+                        cellToneClass =
+                          'border-error bg-error-container/50 text-on-error-container ring-1 ring-error/30';
+                      } else if (isFlashing) {
+                        cellToneClass =
+                          'border-secondary bg-secondary-container text-on-secondary-container ring-2 ring-accent-cyan/70';
+                      } else if (isSelected) {
+                        cellToneClass =
+                          'border-secondary bg-secondary-container text-on-secondary-container';
+                      }
+
+                      return (
+                        <motion.div
+                          key={cellId}
+                          role="gridcell"
+                          aria-selected={isSelected}
+                          data-matrix-cell="true"
+                          data-matrix-id={idPrefix}
+                          data-row={rowIdx}
+                          data-col={colIdx}
+                          onContextMenu={(event) => handleCellContextMenu(event, rowIdx, colIdx)}
+                          layout={reducedMotion ? false : 'position'}
+                          initial={reducedMotion ? false : { opacity: 0, scale: 0.96 }}
+                          animate={{
+                            opacity: isDragSource ? 0.5 : 1,
+                            scale: 1,
+                          }}
+                          transition={
+                            reducedMotion
+                              ? { duration: 0 }
+                              : { duration: 0.2, ease: [0.2, 0, 0, 1] }
+                          }
+                          className="group relative"
+                        >
+                          <div className="relative">
+                            {isSwapped && reducedMotion && (
+                              <motion.span
+                                key={`swap-fade-${swapTick}`}
+                                aria-hidden="true"
+                                initial={{ opacity: 0.7 }}
+                                animate={{ opacity: 0 }}
+                                transition={{ duration: 0.28, ease: 'easeOut' }}
+                                className="pointer-events-none absolute inset-0 z-20 rounded-input bg-secondary-container"
+                              />
+                            )}
+
+                            <button
+                              type="button"
+                              tabIndex={-1}
+                              onPointerDown={(event) =>
+                                handleDragHandlePointerDown(event, rowIdx, colIdx)
+                              }
+                              title={
+                                isSelected
+                                  ? 'Arrastra para intercambiar el rango seleccionado'
+                                  : 'Arrastra para intercambiar esta celda'
+                              }
+                              aria-hidden="true"
+                              className={`absolute left-0.5 top-1/2 z-10 inline-flex h-6 w-4 -translate-y-1/2 touch-none items-center justify-center rounded-sm transition-opacity duration-150 cursor-grab active:cursor-grabbing ${
+                                isValidDropTarget
+                                  ? 'text-on-primary-container/90 opacity-100'
+                                  : isDragSource
+                                    ? 'text-primary opacity-100'
+                                    : 'text-on-surface-variant/75 hover:text-primary opacity-35 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
+                              }`}
+                            >
+                              <GripDotsIcon className="h-3.5 w-3.5" />
+                            </button>
+
+                            <input
+                              ref={(el) => {
+                                if (el) {
+                                  inputRefs.current.set(cellKey, el);
+                                }
+                                return () => {
+                                  if (el && inputRefs.current.get(cellKey) === el) {
+                                    inputRefs.current.delete(cellKey);
+                                  }
+                                };
+                              }}
+                              type="text"
+                              inputMode="decimal"
+                              data-matrix-input="true"
+                              value={cellValue}
+                              aria-label={`${title}, fila ${rowIdx + 1}, columna ${colIdx + 1}`}
+                              aria-invalid={isInvalid}
+                              onPointerDown={(event) => handleCellPointerDown(event, rowIdx, colIdx)}
+                              onChange={(event) =>
+                                handleCellChange(rowIdx, colIdx, event.target.value)
+                              }
+                              onBlur={commitPendingCellEdit}
+                              onKeyDown={(event) => handleCellKeyDown(event, rowIdx, colIdx)}
+                              onCopy={handleCellCopy}
+                              onPaste={(event) => handleCellPaste(event, rowIdx, colIdx)}
+                              onFocus={(event) => {
+                                setActiveCell({ row: rowIdx, col: colIdx });
+                                if (suppressSelectOnFocusRef.current) {
+                                  suppressSelectOnFocusRef.current = false;
+                                  return;
+                                }
+                                event.currentTarget.select();
+                              }}
+                              className={`font-mono-tabular w-full rounded-input border py-2 pl-5 pr-2 text-right text-mono-md transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${cellToneClass} ${
+                                isDragSource ? 'border-dashed' : ''
+                              }`}
+                            />
+                          </div>
+                        </motion.div>
+                      );
+                    })}
                   </div>
                 );
               })}
             </div>
-
-            {/* Filas de datos con cabecera F1..Fn y celdas editables */}
-            {grid.map((row, rowIdx) => {
-              const isRowSelected =
-                selectedRange !== null &&
-                selectedRange.startCol === 0 &&
-                selectedRange.endCol === cols - 1 &&
-                rowIdx >= selectedRange.startRow &&
-                rowIdx <= selectedRange.endRow;
-              const isRowDragSource =
-                dragState?.kind === 'row' && dragState.sourceIndex === rowIdx;
-              const isRowDropTarget =
-                dragState?.kind === 'row' &&
-                dragState.hoverIndex === rowIdx &&
-                dragState.sourceIndex !== rowIdx;
-
-              return (
-                <div key={`row-${rowIdx}`} role="row" className="contents">
-                  <div role="rowheader" className="flex items-stretch">
-                    <button
-                      ref={(el) => {
-                        if (el) {
-                          rowHeaderRefs.current.set(rowIdx, el);
-                        } else {
-                          rowHeaderRefs.current.delete(rowIdx);
-                        }
-                      }}
-                      type="button"
-                      tabIndex={rowIdx === 0 ? 0 : -1}
-                      data-matrix-row-header="true"
-                      data-matrix-id={idPrefix}
-                      data-row={rowIdx}
-                      onPointerDown={(event) => handleHeaderPointerDown(event, 'row', rowIdx)}
-                      onKeyDown={(event) => handleRowHeaderKeyDown(event, rowIdx)}
-                      title={`Fila F${rowIdx + 1}: clic para seleccionar, arrastra o usa Alt+flechas para intercambiar`}
-                      aria-label={`Fila ${rowIdx + 1} de ${title}. Presiona Enter para seleccionar o Alt más flechas para intercambiar.`}
-                      className={`font-mono-tabular flex w-full touch-none items-center justify-center rounded-sm border text-[11px] font-semibold transition-colors duration-150 cursor-grab active:cursor-grabbing ${
-                        isRowDropTarget
-                          ? 'border-primary bg-primary-container text-on-primary-container'
-                          : isRowDragSource
-                            ? 'border-dashed border-primary bg-surface-container text-primary opacity-65'
-                            : isRowSelected
-                              ? 'border-secondary bg-secondary-container text-on-secondary-container'
-                              : 'border-transparent bg-surface-container/70 text-on-surface-variant hover:border-outline-variant hover:bg-surface-container-high hover:text-on-surface'
-                      }`}
-                    >
-                      F{rowIdx + 1}
-                    </button>
-                  </div>
-
-                  {row.map((cellValue, colIdx) => {
-                    const cellKey = `${rowIdx}-${colIdx}`;
-                    const cellId = cellIds[rowIdx]?.[colIdx] ?? `fallback-${cellKey}`;
-                    const isInvalid =
-                      (invalidKeys?.has(cellKey) ?? false) || localInvalidKeys.has(cellKey);
-                    const isSelected = isCellInRange(rowIdx, colIdx, selectedRange);
-                    const isFlashing = isCellInRange(rowIdx, colIdx, pasteFlashRange);
-                    const isSwapped = swapHighlightKeys.has(cellKey);
-
-                    const isDragSource =
-                      (dragState?.kind === 'cells' &&
-                        isCellInRange(rowIdx, colIdx, dragState.sourceRange)) ||
-                      isRowDragSource ||
-                      (dragState?.kind === 'col' && dragState.sourceIndex === colIdx);
-
-                    const isValidDropTarget =
-                      (dragState?.kind === 'cells' &&
-                        dragState.targetValidity === 'valid' &&
-                        isCellInRange(rowIdx, colIdx, dragTargetRange)) ||
-                      isRowDropTarget ||
-                      (dragState?.kind === 'col' &&
-                        dragState.hoverIndex === colIdx &&
-                        dragState.sourceIndex !== colIdx);
-
-                    const isInvalidDropTarget =
-                      dragState?.kind === 'cells' &&
-                      dragState.targetValidity === 'invalid' &&
-                      isCellInRange(rowIdx, colIdx, dragTargetRange);
-
-                    let cellToneClass =
-                      'border-outline-variant bg-surface-container-lowest text-on-surface hover:border-outline focus:border-primary focus:ring-2 focus:ring-primary/20';
-
-                    if (isInvalidDropTarget) {
-                      cellToneClass =
-                        'border-error bg-error-container/75 text-on-error-container ring-2 ring-error/40';
-                    } else if (isValidDropTarget) {
-                      cellToneClass =
-                        'border-primary bg-primary-container text-on-primary-container ring-2 ring-primary/35';
-                    } else if (isInvalid) {
-                      cellToneClass =
-                        'border-error bg-error-container/50 text-on-error-container ring-1 ring-error/30';
-                    } else if (isFlashing) {
-                      cellToneClass =
-                        'border-secondary bg-secondary-container text-on-secondary-container ring-2 ring-accent-cyan/70';
-                    } else if (isSelected) {
-                      cellToneClass =
-                        'border-secondary bg-secondary-container text-on-secondary-container';
-                    }
-
-                    return (
-                      <motion.div
-                        key={cellId}
-                        role="gridcell"
-                        aria-selected={isSelected}
-                        data-matrix-cell="true"
-                        data-matrix-id={idPrefix}
-                        data-row={rowIdx}
-                        data-col={colIdx}
-                        layout={reducedMotion ? false : 'position'}
-                        initial={reducedMotion ? false : { opacity: 0, scale: 0.96 }}
-                        animate={{
-                          opacity: isDragSource ? 0.5 : 1,
-                          scale: 1,
-                        }}
-                        transition={
-                          reducedMotion
-                            ? { duration: 0.16 }
-                            : { duration: 0.2, ease: [0.2, 0, 0, 1] }
-                        }
-                        className="group relative"
-                      >
-                        <div className="relative">
-                          {isSwapped && reducedMotion && (
-                            <motion.span
-                              key={`swap-fade-${swapTick}`}
-                              aria-hidden="true"
-                              initial={{ opacity: 0.7 }}
-                              animate={{ opacity: 0 }}
-                              transition={{ duration: 0.28, ease: 'easeOut' }}
-                              className="pointer-events-none absolute inset-0 z-20 rounded-input bg-secondary-container"
-                            />
-                          )}
-
-                          <button
-                            type="button"
-                            tabIndex={-1}
-                            onPointerDown={(event) =>
-                              handleDragHandlePointerDown(event, rowIdx, colIdx)
-                            }
-                            title={
-                              isSelected
-                                ? 'Arrastra para intercambiar el rango seleccionado'
-                                : 'Arrastra para intercambiar esta celda'
-                            }
-                            aria-hidden="true"
-                            className={`absolute left-0.5 top-1/2 z-10 inline-flex h-6 w-4 -translate-y-1/2 touch-none items-center justify-center rounded-sm transition-opacity duration-150 cursor-grab active:cursor-grabbing ${
-                              isValidDropTarget
-                                ? 'text-on-primary-container/90 opacity-100'
-                                : isDragSource
-                                  ? 'text-primary opacity-100'
-                                  : 'text-on-surface-variant/75 hover:text-primary opacity-35 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
-                            }`}
-                          >
-                            <GripDotsIcon className="h-3.5 w-3.5" />
-                          </button>
-
-                          <input
-                            ref={(el) => {
-                              if (el) {
-                                inputRefs.current.set(cellKey, el);
-                              }
-                              return () => {
-                                if (el && inputRefs.current.get(cellKey) === el) {
-                                  inputRefs.current.delete(cellKey);
-                                }
-                              };
-                            }}
-                            type="text"
-                            inputMode="decimal"
-                            value={cellValue}
-                            aria-label={`${title}, fila ${rowIdx + 1}, columna ${colIdx + 1}`}
-                            aria-invalid={isInvalid}
-                            onPointerDown={(event) => handleCellPointerDown(event, rowIdx, colIdx)}
-                            onChange={(event) =>
-                              handleCellChange(rowIdx, colIdx, event.target.value)
-                            }
-                            onKeyDown={(event) => handleCellKeyDown(event, rowIdx, colIdx)}
-                            onCopy={handleCellCopy}
-                            onPaste={(event) => handleCellPaste(event, rowIdx, colIdx)}
-                            onFocus={(event) => {
-                              setActiveCell({ row: rowIdx, col: colIdx });
-                              if (suppressSelectOnFocusRef.current) {
-                                suppressSelectOnFocusRef.current = false;
-                                return;
-                              }
-                              event.currentTarget.select();
-                            }}
-                            className={`font-mono-tabular w-full rounded-input border py-2 pl-5 pr-2 text-right text-mono-md transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${cellToneClass} ${
-                              isDragSource ? 'border-dashed' : ''
-                            }`}
-                          />
-                        </div>
-                      </motion.div>
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </div>
-        </motion.div>
+          </motion.div>
+        </div>
       </div>
 
       {/* Aviso de validación inmediato tras pegar celdas no numéricas */}
@@ -1777,17 +3034,131 @@ export function MatrixEditor({
       {/* Línea breve de ayuda y región accesible de anuncios */}
       <div className="flex flex-wrap items-center justify-between gap-2 font-body text-body-sm text-on-surface-variant">
         <span>
-          Pega desde Excel o texto con Ctrl+V. Arrastra desde el asa o usa Alt+flechas para
-          intercambiar.
+          Pega o arrastra datos desde Excel o texto. Clic derecho para insertar o eliminar. Ctrl+Z
+          deshace.
         </span>
-        <span
-          role="status"
-          aria-live="polite"
-          className="min-h-4 font-medium text-secondary"
-        >
-          {statusMessage ?? ''}
-        </span>
+        <div className="flex min-h-5 items-center gap-2">
+          <span role="status" aria-live="polite" className="font-medium text-secondary">
+            {statusNotice?.text ?? ''}
+          </span>
+          {statusNotice?.canUndo && canUndo && (
+            <button
+              type="button"
+              onClick={handleUndo}
+              className="rounded-full border border-primary/35 bg-surface-container-lowest px-2.5 py-0.5 font-label text-label-sm text-primary transition-colors duration-150 hover:border-primary hover:bg-primary hover:text-on-primary cursor-pointer"
+            >
+              Deshacer
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* Menú contextual accesible para acciones de fila, columna y rango */}
+      {contextMenu && contextMenuPosition && (() => {
+        const range = contextMenu.targetRange;
+        const selectedRowCount = range.endRow - range.startRow + 1;
+        const selectedColCount = range.endCol - range.startCol + 1;
+        const canDeleteRows = rows - selectedRowCount >= MIN_MATRIX_DIM;
+        const canDeleteCols = cols - selectedColCount >= MIN_MATRIX_DIM;
+        const canInsertRow = rows < MAX_MATRIX_DIM;
+        const canInsertCol = cols < MAX_MATRIX_DIM;
+
+        const items: Array<{
+          id: string;
+          label: string;
+          disabled: boolean;
+          danger?: boolean;
+          dividerBefore?: boolean;
+          onSelect: () => void;
+        }> = [
+          {
+            id: 'clear',
+            label: 'Borrar valores',
+            disabled: false,
+            onSelect: () => performClearRange(range, contextMenu.returnFocus),
+          },
+          {
+            id: 'insert-row-above',
+            label: 'Insertar fila arriba',
+            disabled: !canInsertRow,
+            dividerBefore: true,
+            onSelect: () => performInsertRow(range.startRow),
+          },
+          {
+            id: 'insert-row-below',
+            label: 'Insertar fila abajo',
+            disabled: !canInsertRow,
+            onSelect: () => performInsertRow(range.endRow + 1),
+          },
+          {
+            id: 'insert-col-left',
+            label: 'Insertar columna a la izquierda',
+            disabled: !canInsertCol,
+            onSelect: () => performInsertCol(range.startCol),
+          },
+          {
+            id: 'insert-col-right',
+            label: 'Insertar columna a la derecha',
+            disabled: !canInsertCol,
+            onSelect: () => performInsertCol(range.endCol + 1),
+          },
+          {
+            id: 'delete-rows',
+            label: 'Eliminar filas seleccionadas',
+            disabled: !canDeleteRows,
+            danger: true,
+            dividerBefore: true,
+            onSelect: () => performDeleteRows(range.startRow, range.endRow),
+          },
+          {
+            id: 'delete-cols',
+            label: 'Eliminar columnas seleccionadas',
+            disabled: !canDeleteCols,
+            danger: true,
+            onSelect: () => performDeleteCols(range.startCol, range.endCol),
+          },
+        ];
+
+        return (
+          <div
+            ref={contextMenuRef}
+            role="menu"
+            aria-label={`Acciones de ${title}`}
+            tabIndex={-1}
+            onKeyDown={handleContextMenuKeyDown}
+            style={{ left: contextMenuPosition.left, top: contextMenuPosition.top }}
+            className="fixed z-50 max-h-[calc(100vh-16px)] w-64 overflow-y-auto rounded-md border border-outline-variant bg-surface-container-lowest p-1.5 shadow-elevated"
+          >
+            {items.map((item) => (
+              <div key={item.id}>
+                {item.dividerBefore && (
+                  <div
+                    role="separator"
+                    className="my-1 border-t border-outline-variant/60"
+                  />
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  disabled={item.disabled}
+                  onClick={() => {
+                    setContextMenu(null);
+                    item.onSelect();
+                  }}
+                  className={`flex w-full items-center rounded-sm px-2.5 py-1.5 text-left font-body text-body-sm transition-colors duration-100 focus:outline-none disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer ${
+                    item.danger
+                      ? 'text-error hover:bg-error-container/60 focus:bg-error-container/60'
+                      : 'text-on-surface hover:bg-surface-container focus:bg-surface-container'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
 
       {/* Ficha fantasma que sigue al puntero durante el arrastre */}
       {dragState && (

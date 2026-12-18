@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { RotateResponse } from '../api/types';
 import { formatFullPrecision, formatMatrixNumber } from '../utils/matrix';
 import { CheckCircleIcon, DownloadIcon, PlayIcon, RotateCwIcon } from './Icons';
+import { InfoHint } from './InfoHint';
 import { MatrixTable } from './MatrixTable';
 import { StatisticsCard } from './StatisticsCard';
 
@@ -192,9 +193,16 @@ export function RotateResultsPanel({
     >
       <article className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-outline-variant bg-surface-container-lowest p-4 shadow-card sm:p-5">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="font-headline text-headline-md text-on-surface">
-            Rotación de {result.degrees}°
-          </h2>
+          <div className="inline-flex items-center gap-1.5">
+            <h2 className="font-headline text-headline-md text-on-surface">
+              Rotación de {result.degrees}°
+            </h2>
+            <InfoHint
+              topic="Rotación 90°/180°/270°"
+              text="Gira la tabla de números completa en sentido horario, como girar una hoja. No es lo mismo que las rotaciones de Givens de la QR."
+              align="start"
+            />
+          </div>
           <span className="rounded-full bg-secondary-container px-2.5 py-0.5 font-label text-label-sm text-on-secondary-container">
             Sentido horario
           </span>
@@ -340,10 +348,10 @@ export function RotateResultsPanel({
         ) : (
           <motion.div
             key="rotation-final-table"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
+            initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            transition={reducedMotion ? { duration: 0.1 } : { duration: 0.18, ease: 'easeOut' }}
+            transition={reducedMotion ? { duration: 0.1 } : { duration: 0.24, ease: 'easeOut' }}
           >
             <MatrixTable
               title={`Matriz rotada (${result.degrees}°)`}
@@ -357,11 +365,19 @@ export function RotateResultsPanel({
       </AnimatePresence>
 
       {result.statistics && (
-        <StatisticsCard
-          statistics={result.statistics}
-          title="Estadísticas de la matriz rotada"
-          matrices={rotatedStatMatrices}
-        />
+        <motion.div
+          initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={
+            reducedMotion ? { duration: 0 } : { duration: 0.26, delay: 0.12, ease: 'easeOut' }
+          }
+        >
+          <StatisticsCard
+            statistics={result.statistics}
+            title="Estadísticas de la matriz rotada"
+            matrices={rotatedStatMatrices}
+          />
+        </motion.div>
       )}
     </motion.div>
   );

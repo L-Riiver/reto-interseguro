@@ -620,3 +620,140 @@ export function InfoCircleIcon({ className = 'h-4 w-4' }: IconProps) {
     </svg>
   );
 }
+
+/** Icono de signo de interrogación para burbujas de explicación contextual. */
+export function HelpQuestionIcon({ className = 'h-3.5 w-3.5' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M9.4 9.2a2.8 2.8 0 0 1 5.3 1c0 1.8-2.7 2.2-2.7 4" />
+      <circle cx="12" cy="17.8" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** Icono de lápiz que señala la zona activa mientras se escribe en la pizarra. */
+export function PencilIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M16.9 3.6a2.1 2.1 0 0 1 3 3L8.2 18.3l-4.2 1.2 1.2-4.2L16.9 3.6Z" />
+      <path d="m14.5 6 3.5 3.5" />
+    </svg>
+  );
+}
+
+/** Icono de altavoz activo para la narración en voz alta. */
+export function VolumeOnIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M11 5 6.5 9H3.5v6h3L11 19V5Z" />
+      <path d="M15.2 8.8a4.5 4.5 0 0 1 0 6.4" />
+      <path d="M18.3 5.8a8.5 8.5 0 0 1 0 12.4" />
+    </svg>
+  );
+}
+
+/** Icono de altavoz silenciado cuando la narración en voz alta está desactivada. */
+export function VolumeOffIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M11 5 6.5 9H3.5v6h3L11 19V5Z" />
+      <path d="m16 9 5 6" />
+      <path d="m21 9-5 6" />
+    </svg>
+  );
+}
+
+/** Icono de pizarra para abrir la explicación paso a paso. */
+export function BoardIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M8 20h8" />
+      <path d="M12 16v4" />
+      <path d="M7.5 10.5 10 8l2 2 4.5-3.5" />
+    </svg>
+  );
+}
+
+/** Icono de doble flecha izquierda para saltar a la rotación anterior. */
+export function ChevronsLeftIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="m11 17-5-5 5-5" />
+      <path d="m18 17-5-5 5-5" />
+    </svg>
+  );
+}
+
+/** Icono de doble flecha derecha para saltar a la siguiente rotación. */
+export function ChevronsRightIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="m13 17 5-5-5-5" />
+      <path d="m6 17 5-5-5-5" />
+    </svg>
+  );
+}

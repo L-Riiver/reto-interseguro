@@ -911,6 +911,123 @@ export function swapCols<T>(grid: T[][], colA: number, colB: number): T[][] {
   });
 }
 
+/** Crea una copia independiente por filas para guardar instantáneas inmutables. */
+export function cloneGrid<T>(grid: T[][]): T[][] {
+  return grid.map((row) => [...row]);
+}
+
+/** Indica si dos grillas tienen las mismas dimensiones y exactamente los mismos valores. */
+export function gridsEqual(a: string[][], b: string[][]): boolean {
+  if (a.length !== b.length) return false;
+  for (let r = 0; r < a.length; r++) {
+    if (a[r].length !== b[r].length) return false;
+    for (let c = 0; c < a[r].length; c++) {
+      if (a[r][c] !== b[r][c]) return false;
+    }
+  }
+  return true;
+}
+
+/** Indica si el rango cubre una o más filas completas de extremo a extremo. */
+export function isFullRowSelection(range: CellRange | null, cols: number): boolean {
+  if (!range || cols <= 0) return false;
+  return range.startCol === 0 && range.endCol === cols - 1;
+}
+
+/** Indica si el rango cubre una o más columnas completas de extremo a extremo. */
+export function isFullColSelection(range: CellRange | null, rows: number): boolean {
+  if (!range || rows <= 0) return false;
+  return range.startRow === 0 && range.endRow === rows - 1;
+}
+
+/**
+ * Comprueba si el resultado parseado contiene suficientes valores numéricos para
+ * considerarlo una matriz y no texto suelto arrastrado por accidente.
+ */
+export function isRecognizableMatrixData(parsed: ParsedMatrixInput): boolean {
+  let totalNonEmpty = 0;
+  let numericCount = 0;
+
+  for (let r = 0; r < parsed.cells.length; r++) {
+    const row = parsed.cells[r];
+    for (let c = 0; c < row.length; c++) {
+      const trimmed = row[c].trim();
+      if (trimmed.length === 0) continue;
+      totalNonEmpty += 1;
+      if (isNumericToken(trimmed)) {
+        numericCount += 1;
+      }
+    }
+  }
+
+  if (totalNonEmpty === 0 || numericCount === 0) return false;
+  if (parsed.rows === 1 && parsed.cols === 1) {
+    return numericCount === 1;
+  }
+  // En una sola fila separada por espacios, evitar aceptar frases como "Paso 1".
+  if (parsed.format === 'whitespace' && parsed.rows === 1) {
+    return numericCount === totalNonEmpty;
+  }
+  return numericCount * 2 >= totalNonEmpty;
+}
+
+/** Elimina las filas indicadas conservando al menos MIN_MATRIX_DIM filas. */
+export function deleteRows<T>(grid: T[][], rowIndices: Iterable<number>): T[][] {
+  const toRemove = new Set(rowIndices);
+  if (toRemove.size === 0) return grid;
+  const next = grid.filter((_, r) => !toRemove.has(r)).map((row) => [...row]);
+  if (next.length < MIN_MATRIX_DIM || next.length === grid.length) {
+    return grid;
+  }
+  return next;
+}
+
+/** Elimina las columnas indicadas conservando al menos MIN_MATRIX_DIM columnas. */
+export function deleteCols<T>(grid: T[][], colIndices: Iterable<number>): T[][] {
+  const cols = grid[0]?.length ?? 0;
+  const toRemove = new Set(colIndices);
+  if (toRemove.size === 0 || cols === 0) return grid;
+  let remaining = 0;
+  for (let c = 0; c < cols; c++) {
+    if (!toRemove.has(c)) remaining += 1;
+  }
+  if (remaining < MIN_MATRIX_DIM || remaining === cols) {
+    return grid;
+  }
+  return grid.map((row) => row.filter((_, c) => !toRemove.has(c)));
+}
+
+/** Inserta una fila nueva en la posición indicada respetando el límite MAX_MATRIX_DIM. */
+export function insertRowAt<T>(
+  grid: T[][],
+  index: number,
+  createCell: (colIdx: number) => T,
+): T[][] {
+  if (grid.length >= MAX_MATRIX_DIM) return grid;
+  const cols = grid[0]?.length ?? 1;
+  const safeIndex = Math.max(0, Math.min(grid.length, index));
+  const newRow = Array.from({ length: cols }, (_, c) => createCell(c));
+  const next = grid.map((row) => [...row]);
+  next.splice(safeIndex, 0, newRow);
+  return next;
+}
+
+/** Inserta una columna nueva en la posición indicada respetando el límite MAX_MATRIX_DIM. */
+export function insertColAt<T>(
+  grid: T[][],
+  index: number,
+  createCell: (rowIdx: number) => T,
+): T[][] {
+  const cols = grid[0]?.length ?? 0;
+  if (cols >= MAX_MATRIX_DIM) return grid;
+  const safeIndex = Math.max(0, Math.min(cols, index));
+  return grid.map((row, r) => {
+    const nextRow = [...row];
+    nextRow.splice(safeIndex, 0, createCell(r));
+    return nextRow;
+  });
+}
+
 /** Convierte segundos restantes en un contador mm:ss. */
 export function formatCountdown(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
