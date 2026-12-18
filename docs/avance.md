@@ -9,9 +9,9 @@ Estado vivo del proyecto. Todo agente lo lee al empezar y lo actualiza al termin
 
 ## Siguiente paso
 
-1. **Cierre de P0**: la fase de pruebas está completa (Go y Node; ver resumen abajo). `docker compose build` ya se validó (ver bitácora). Faltan completar README y `docs/decisiones.md`, y el redespliegue final en Render. Quedan pendientes de decisión menores (listas abajo); los cuatro de más impacto se resolvieron en D17.
+1. **Cierre de P0**: la fase de pruebas está completa (Go y Node; ver resumen abajo). `docker compose build` ya se validó (ver bitácora). README y `docs/decisiones.md` ya están completos (D1 a D20). Falta el redespliegue final en Render y revisar el frontend con sesión iniciada. Quedan pendientes de decisión menores (listas abajo); los cuatro de más impacto se resolvieron en D17.
 2. Frontend rediseñado con el diseño de Stitch (`docs/diseno/stitch/`, paleta Interseguro, sin textos técnicos). Build correcto y login revisado en local; falta revisar en el navegador las pantallas con sesión iniciada (QR, paso a paso, estadísticas).
-3. README completo y `docs/decisiones.md` completo.
+3. Hecho: README completo y `docs/decisiones.md` completo (D1 a D20).
 
 ## Bloqueos
 
@@ -67,7 +67,7 @@ Segunda revisión, con Gemini vía `agy`: 10 hallazgos verificados y aplicados (
 
 ### Fase 4. Entrega (P0)
 - [x] Despliegue en Render con secretos cargados: los tres servicios en línea (falta el redespliegue final tras las pruebas)
-- [ ] README completo, `docs/decisiones.md` completo
+- [x] README completo, `docs/decisiones.md` completo
 
 ### Fase 5. Extras (P1 y P2)
 - [x] Frontend (Vite + React + TS) que consume ambas APIs, paso a paso de Givens: https://matrix-frontend-7ug8.onrender.com
@@ -163,3 +163,4 @@ Una línea por sesión: fecha, PC o agente, qué se hizo, qué quedó pendiente.
 - 18/12, Claude Code: último bloque P0 de Go (`rotation_test.go`, ampliación de `parse_test.go`, `errors_test.go`); suite completa en verde con `-race`, 33 mutaciones (31 detectadas, 2 intencionales), 9 pendientes nuevos. Falta `docker compose build`, README, `decisiones.md` y el redespliegue en Render.
 - 18/12, Claude Code: decididos y aplicados cuatro pendientes (D17): campos desconocidos 400 en Node, `1e400` 422 en Go, `degrees` 400 fijo, orden de parseo de Node documentado. Go y Node en verde.
 - 18/12, Claude Code: Docker validado en el entorno de la sesión (Docker 29.9.3). `docker compose config` correcto con las variables nuevas (`MAX_*`, `BODY_LIMIT_MB`). Las dos imágenes construyen sin errores (`go mod download` y `npm ci` pasan, así que el lock está sano). Prueba de humo con las imágenes y claves efímeras: health y ready (Go llama a Node con su token de servicio), 401 sin token, QR clásico con R = [[14, 21, -14], [0, 175, -70], [0, 0, 35]], rotación 90 de 2x3 a 3x2, D17 (campo extra 400, 1e400 422, degrees 45 400) y una matriz de 250x250 en 0.17 s con 25 MiB de memoria en Go. Limitación: dentro del sandbox las imágenes solo construyen con una capa extra que instala la CA del proxy (copias fuera del repo); los Dockerfiles del repo no cambian y en Render no hace falta.
+- 18/12, Claude Code: README completo en el orden de la especificación (qué es, URLs y credenciales, aviso de Render, Mermaid, Docker, curl, decisiones, complejidad, pruebas, límites y producción) y `docs/decisiones.md` con D18 (contrato hacia Node), D19 (Render) y D20 (estrategia de pruebas). La contraseña de demo no se publica: el README dice que se entrega aparte. Falta el redespliegue final en Render.

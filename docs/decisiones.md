@@ -109,6 +109,23 @@ Cada decisión: contexto, decisión, alternativas descartadas y consecuencias. S
 - **Costo asumido**: el orden de parseo y autenticación de Node no se cambia el día de la entrega: mover el middleware JWT antes de `express.json` obliga a reprobar todas las rutas. El riesgo es que un cliente anónimo haga parsear hasta `BODY_LIMIT_MB`; el rate limit de 120 por minuto lo acota. Queda como mejora posible.
 - **Pendiente aparte**: un valor de tipo equivocado (texto o booleano en una celda) sigue siendo 400 en Go y 422 en Node.
 
-## Pendientes de registrar
+## D18. Contrato genérico hacia Node y llamada HTTP síncrona
 
-Contrato genérico hacia Node, JWT RS256 con token de servicio, límite de tamaño en Go, Render como plataforma.
+- **Contexto**: Go produce varias matrices (Q y R, o la rotada) y Node debe decir si alguna es diagonal. Hay que fijar qué se envía y cómo se comunican.
+- **Decisión**: Node expone `POST /api/v1/statistics` con `{ "matrices": [ { "name", "values" } ] }` y no sabe qué operación las produjo. Go lo llama por HTTP, de forma síncrona, con `context` y timeout (`STATISTICS_TIMEOUT_MS`), y reenvía `X-Request-Id`. Si Node responde con error o no se alcanza, Go responde 502; si no responde a tiempo, 504. El cuerpo de error de Node nunca llega al cliente.
+- **Descartado**: un endpoint de Node por operación (acopla Node a Go y repite validación); colas o mensajería (mucha infraestructura para una consulta que el cliente espera); gRPC (el enunciado habla de HTTP y añadiría un contrato y una herramienta de generación para un solo endpoint).
+- **Consecuencias**: el mismo endpoint sirve a `/qr`, a `/rotate` y al panel del frontend que llama a Node directamente. Si Node cae, `/ready` de Go responde 503 y las rutas de matrices responden 502.
+
+## D19. Render con Docker y despliegue declarado en `render.yaml`
+
+- **Contexto**: el enunciado pide servicios en la nube y contenedores.
+- **Decisión**: dos Web Services con Docker y un Static Site para el frontend, definidos en `render.yaml`. Los secretos (`JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `DEMO_PASSWORD`, `ALLOWED_ORIGINS`) llevan `sync: false` y se cargan a mano en el panel. Las claves se generan en local con `scripts/generate-keys.mjs`. Las imágenes usan etapas mínimas: Go compila un binario estático hacia `distroless` sin root y Node corre TypeScript nativo con el usuario `node`.
+- **Descartado**: Fly.io o Cloud Run (más configuración de cuenta para el mismo resultado); un solo contenedor con ambos servicios (rompe la idea de dos APIs independientes).
+- **Consecuencias**: el plan gratuito duerme los servicios y la primera petición puede tardar hasta un minuto; el README lo avisa y el frontend muestra el arranque en frío. Las variables nuevas de límites tienen valor por defecto, así que no obligan a tocar el panel.
+
+## D20. Estrategia de pruebas: oráculo externo y mutaciones sobre copias
+
+- **Contexto**: una QR puede pasar pruebas de reconstrucción y aun así estar mal en casos límite (signos, ceros, escalas).
+- **Decisión**: las pruebas combinan propiedades (`Q·R = A`, `QᵀQ = I`, triangular con ceros exactos), una tabla de formas y valores extremos, y gonum como oráculo, solo en archivos `_test.go`. Para validar las pruebas mismas se aplicaron mutaciones a mano sobre copias fuera del repo (quitar `Hypot`, no omitir rotaciones, no normalizar signos, aceptar prefijos de `Content-Type`, no rechazar campos desconocidos, entre otras) y se comprobó que cada una hace fallar alguna prueba.
+- **Pendientes no afirmados**: lo que la especificación no fija se lista en `docs/avance.md` como pendiente de decisión y no se prueba, para que una prueba no convierta una suposición en contrato.
+- **Consecuencias**: gonum no entra en el binario. Faltan fuzzing y benchmarks (P2).
