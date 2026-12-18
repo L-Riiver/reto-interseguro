@@ -108,6 +108,8 @@ export function GivensGeometry({
   const endLabelY = tipSide > 0 ? CY - 10 : CY + 18;
   // El ángulo ya se muestra en la píldora de la cabecera; dentro del plano solo si hay espacio.
   const showAngleInPlot = Math.abs(thetaRad) >= 0.7;
+  // La etiqueta del eje X va en el extremo contrario a la punta del vector para no pisar sus coordenadas.
+  const axisLabelOnLeft = ux >= 0;
 
   const aText = formatHandNumber(a, 2);
   const bText = formatHandNumber(b, 2);
@@ -325,8 +327,8 @@ export function GivensGeometry({
 
           {/* Etiquetas de ejes */}
           <text
-            x={256}
-            y={CY + 34}
+            x={axisLabelOnLeft ? CX - RADIUS_PX - 6 : CX + RADIUS_PX + 40}
+            y={CY - 6}
             textAnchor="end"
             fill="#424653"
             fontSize="10"

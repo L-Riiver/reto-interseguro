@@ -52,6 +52,7 @@ import {
   PlusIcon,
   ResetIcon,
 } from './Icons';
+import { InfoHint } from './InfoHint';
 
 interface MatrixEditorProps {
   grid: string[][];
@@ -2374,31 +2375,35 @@ export function MatrixEditor({
     <div
       ref={editorRootRef}
       onKeyDown={handleEditorKeyDown}
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-2.5"
     >
       {/* Cabecera: título o nombre, dimensiones y utilidades compactas */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {headerLeading ??
             (!compact && (
-              <h2 className="font-headline text-headline-md text-on-surface">{title}</h2>
+              <h2 className="font-title text-title-md text-on-surface">{title}</h2>
             ))}
-          <span className="font-mono-tabular rounded-full bg-secondary-container px-2.5 py-0.5 text-mono-sm text-on-secondary-container">
+          <span className="font-mono-tabular rounded-full bg-secondary-container px-2 py-0.5 text-mono-sm text-on-secondary-container">
             {rows}×{cols}
           </span>
+          <InfoHint
+            topic="Atajos del editor"
+            text="Pega o arrastra datos desde Excel, CSV o texto. Arrastra celdas, filas o columnas para intercambiarlas. Clic derecho para insertar o eliminar. Ctrl+Z deshace."
+            align="start"
+          />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1">
           <button
             type="button"
             onClick={handleUndo}
             disabled={!canUndo}
             title="Deshacer (Ctrl+Z)"
             aria-label="Deshacer"
-            className="inline-flex h-8 items-center justify-center gap-1 rounded-full border border-outline-variant bg-surface-container-low px-2.5 font-label text-label-sm text-on-surface-variant transition-colors duration-150 hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-on-surface-variant transition-colors duration-150 hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
           >
             <UndoIcon className="h-3.5 w-3.5 shrink-0" />
-            <span className={compact ? 'sr-only' : 'hidden sm:inline'}>Deshacer</span>
           </button>
 
           <button
@@ -2407,10 +2412,9 @@ export function MatrixEditor({
             disabled={!canRedo}
             title="Rehacer (Ctrl+Y)"
             aria-label="Rehacer"
-            className="inline-flex h-8 items-center justify-center gap-1 rounded-full border border-outline-variant bg-surface-container-low px-2.5 font-label text-label-sm text-on-surface-variant transition-colors duration-150 hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-on-surface-variant transition-colors duration-150 hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
           >
             <RedoIcon className="h-3.5 w-3.5 shrink-0" />
-            <span className={compact ? 'sr-only' : 'hidden sm:inline'}>Rehacer</span>
           </button>
 
           <button
@@ -2422,14 +2426,14 @@ export function MatrixEditor({
             aria-expanded={pasteOpen}
             title="Pegar datos"
             aria-label={`Pegar datos en ${title}`}
-            className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-full border px-2.5 font-label text-label-sm transition-colors duration-150 cursor-pointer ${
+            className={`inline-flex h-7 items-center justify-center gap-1 rounded-full border px-2 font-label text-label-sm transition-colors duration-150 cursor-pointer ${
               pasteOpen
                 ? 'border-primary bg-primary text-on-primary'
                 : 'border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-primary hover:text-primary'
             }`}
           >
             <ClipboardIcon className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden sm:inline">Pegar datos</span>
+            <span className={compact ? 'sr-only' : 'hidden sm:inline'}>Pegar</span>
           </button>
 
           <button
@@ -2437,9 +2441,9 @@ export function MatrixEditor({
             onClick={handleCopyJson}
             title="Copiar JSON"
             aria-label={`Copiar JSON de ${title}`}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-on-surface-variant transition-colors duration-150 hover:border-primary hover:text-primary cursor-pointer"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-on-surface-variant transition-colors duration-150 hover:border-primary hover:text-primary cursor-pointer"
           >
-            <CopyIcon className="h-4 w-4" />
+            <CopyIcon className="h-3.5 w-3.5" />
           </button>
 
           <button
@@ -2447,9 +2451,9 @@ export function MatrixEditor({
             onClick={handleClearZeros}
             title="Reiniciar a ceros"
             aria-label={`Reiniciar ${title} a ceros`}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-on-surface-variant transition-colors duration-150 hover:border-error hover:text-error cursor-pointer"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-on-surface-variant transition-colors duration-150 hover:border-error hover:text-error cursor-pointer"
           >
-            <ResetIcon className="h-4 w-4" />
+            <ResetIcon className="h-3.5 w-3.5" />
           </button>
 
           {extraActions}
@@ -2669,21 +2673,21 @@ export function MatrixEditor({
         </AnimatePresence>
 
         <div
-          className={`overflow-x-auto rounded-md border bg-surface-container-low p-3 transition-colors duration-150 sm:p-4 ${
+          className={`overflow-x-auto rounded-md border bg-surface-container-low p-2.5 transition-colors duration-150 ${
             externalDrop ? 'border-primary ring-2 ring-primary/20' : 'border-outline-variant'
           } ${isSelectingRange || isDragging ? 'select-none' : ''}`}
         >
           <motion.div
             layout={reducedMotion ? false : true}
-            transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+            transition={reducedMotion ? { duration: 0 } : { duration: 0.18, ease: 'easeOut' }}
             className="matrix-brackets min-w-full"
           >
             <div
               role="grid"
               aria-label={`Celdas de ${title}`}
-              className="grid gap-1.5"
+              className="grid gap-1"
               style={{
-                gridTemplateColumns: `2.5rem repeat(${cols}, minmax(${compact ? '4.25rem' : '4.75rem'}, 1fr))`,
+                gridTemplateColumns: `2.25rem repeat(${cols}, minmax(${compact ? '3.75rem' : '4.25rem'}, 1fr))`,
               }}
             >
               {/* Cabecera superior: esquina para seleccionar todo y columnas C1..Cn */}
@@ -3008,7 +3012,7 @@ export function MatrixEditor({
                                 }
                                 event.currentTarget.select();
                               }}
-                              className={`font-mono-tabular w-full rounded-input border py-2 pl-5 pr-2 text-right text-mono-md transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${cellToneClass} ${
+                              className={`font-mono-tabular w-full rounded-input border py-1.5 pl-4 pr-1.5 text-right text-mono-sm transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${cellToneClass} ${
                                 isDragSource ? 'border-dashed' : ''
                               }`}
                             />
@@ -3031,17 +3035,13 @@ export function MatrixEditor({
         </p>
       )}
 
-      {/* Línea breve de ayuda y región accesible de anuncios */}
-      <div className="flex flex-wrap items-center justify-between gap-2 font-body text-body-sm text-on-surface-variant">
-        <span>
-          Pega o arrastra datos desde Excel o texto. Clic derecho para insertar o eliminar. Ctrl+Z
-          deshace.
-        </span>
-        <div className="flex min-h-5 items-center gap-2">
+      {/* Región accesible de anuncios y acción de deshacer cuando aplica */}
+      {statusNotice && (
+        <div className="flex flex-wrap items-center justify-between gap-2 font-body text-body-sm text-on-surface-variant">
           <span role="status" aria-live="polite" className="font-medium text-secondary">
-            {statusNotice?.text ?? ''}
+            {statusNotice.text}
           </span>
-          {statusNotice?.canUndo && canUndo && (
+          {statusNotice.canUndo && canUndo && (
             <button
               type="button"
               onClick={handleUndo}
@@ -3051,7 +3051,7 @@ export function MatrixEditor({
             </button>
           )}
         </div>
-      </div>
+      )}
 
       {/* Menú contextual accesible para acciones de fila, columna y rango */}
       {contextMenu && contextMenuPosition && (() => {

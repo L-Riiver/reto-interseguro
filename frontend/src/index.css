@@ -227,6 +227,17 @@
   background: var(--color-outline);
 }
 
+/* Escenario adaptable del gráfico de tendencia: aprovecha todo el alto libre en escritorio sin deformar tooltips. */
+@media (min-width: 1024px) {
+  .trend-chart-stage {
+    container-type: size;
+  }
+
+  .trend-chart-canvas {
+    width: min(100cqw, calc(100cqh * 640 / 340));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { motion, useReducedMotion, type Variants } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import type { GivensRotationStep, QrChecks } from '../api/types';
 import {
   buildGivensStepMath,
@@ -9,7 +9,6 @@ import {
   toSpokenSpanish,
   type WhiteboardStrokeIndex,
 } from '../utils/givensNarration';
-import { formatFullPrecision, formatMatrixNumber, isExactZero } from '../utils/matrix';
 import { GivensGeometry } from './GivensGeometry';
 import { GivensWhiteboard } from './GivensWhiteboard';
 import { GivensZeroMap } from './GivensZeroMap';
@@ -34,13 +33,12 @@ interface GivensStepperProps {
   rMatrix: number[][];
   checks: QrChecks;
   decimals: 4 | 6;
-  fastPlayTrigger?: number;
   guidedPlayTrigger?: number;
-  /** Indica si la pestaña del paso a paso está visible; si se oculta, detiene la voz. */
+  /** Indica si la vista del paso a paso está visible; si se oculta, detiene la voz. */
   isActive?: boolean;
 }
 
-type SpeedMode = 'learn' | 'normal' | 'fast';
+type SpeedMode = 'learn' | 'normal';
 
 const SPEED_CONFIG: Record<SpeedMode, { label: string; ms: number; description: string }> = {
   learn: {
@@ -53,79 +51,9 @@ const SPEED_CONFIG: Record<SpeedMode, { label: string; ms: number; description: 
     ms: 2200,
     description: 'Pizarra detallada a ritmo ágil',
   },
-  fast: {
-    label: 'Rápida',
-    ms: 450,
-    description: 'Cámara rápida sin pizarra detallada',
-  },
 };
 
-const SPEED_OPTIONS: readonly SpeedMode[] = ['learn', 'normal', 'fast'];
-
-type CellVariantState = 'normal' | 'pivot' | 'target' | 'annihilated' | 'final';
-
-interface CellVariantContext {
-  reducedMotion: boolean;
-  belowDiagonalZero: boolean;
-  pivotElement: boolean;
-}
-
-const CELL_VARIANTS: Variants = {
-  normal: (ctx: CellVariantContext) => ({
-    backgroundColor: ctx.belowDiagonalZero ? '#E6FFF9' : '#FFFFFF',
-    borderColor: ctx.belowDiagonalZero ? '#66B5AC' : '#C3C6D5',
-    color: ctx.belowDiagonalZero ? '#003732' : '#191B22',
-    scale: 1,
-    boxShadow: '0 0 0 0px rgba(0, 106, 97, 0)',
-    transition: { duration: ctx.reducedMotion ? 0 : 0.16, ease: 'easeOut' as const },
-  }),
-  pivot: (ctx: CellVariantContext) => ({
-    backgroundColor: ctx.pivotElement ? '#A8DEFF' : '#DDF3FF',
-    borderColor: ctx.pivotElement ? '#006688' : '#00A9E0',
-    color: '#003549',
-    scale: 1,
-    boxShadow: '0 0 0 0px rgba(0, 169, 224, 0)',
-    transition: { duration: ctx.reducedMotion ? 0 : 0.16, ease: 'easeOut' as const },
-  }),
-  target: (ctx: CellVariantContext) => ({
-    backgroundColor: '#FFE5D1',
-    borderColor: '#C46A00',
-    color: '#4D2600',
-    scale: 1,
-    boxShadow: '0 0 0 0px rgba(144, 77, 0, 0)',
-    transition: { duration: ctx.reducedMotion ? 0 : 0.16, ease: 'easeOut' as const },
-  }),
-  annihilated: (ctx: CellVariantContext) =>
-    ctx.reducedMotion
-      ? {
-          backgroundColor: '#B3FFF3',
-          borderColor: '#006A61',
-          color: '#003732',
-          scale: 1,
-          boxShadow: '0 0 0 0px rgba(0, 106, 97, 0)',
-          transition: { duration: 0 },
-        }
-      : {
-          backgroundColor: ['#B3FFF3', '#6CECD8', '#B3FFF3'],
-          borderColor: '#006A61',
-          color: '#003732',
-          scale: [1, 1.07, 1],
-          boxShadow: [
-            '0 0 0 0px rgba(0, 106, 97, 0.4)',
-            '0 0 0 7px rgba(0, 106, 97, 0)',
-            '0 0 0 0px rgba(0, 106, 97, 0)',
-          ],
-          transition: { duration: 0.38, ease: 'easeOut' as const },
-        },
-  final: (ctx: CellVariantContext) => ({
-    backgroundColor: ctx.belowDiagonalZero ? '#B3FFF3' : '#FFFFFF',
-    borderColor: ctx.belowDiagonalZero ? '#006A61' : '#C3C6D5',
-    color: ctx.belowDiagonalZero ? '#003732' : '#191B22',
-    scale: 1,
-    boxShadow: '0 0 0 0px rgba(0, 106, 97, 0)',
-    transition: { duration: ctx.reducedMotion ? 0 : 0.22, ease: 'easeOut' as const },
-  }),
-};
+const SPEED_OPTIONS: readonly SpeedMode[] = ['learn', 'normal'];
 
 function cancelActiveSpeech() {
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -134,10 +62,8 @@ function cancelActiveSpeech() {
 }
 
 /**
- * Recorrido didáctico y cámara rápida de las rotaciones de Givens.
- * En modos "Para aprender" y "Normal" muestra la pizarra manuscrita de 6 trazos,
- * geometría en movimiento, mapa de ceros y narración opcional en voz alta;
- * en "Rápida" muestra la cámara rápida compacta.
+ * Recorrido didáctico de las rotaciones de Givens en pizarra manuscrita de 6 trazos,
+ * geometría en movimiento, mapa de ceros y narración opcional en voz alta.
  */
 export function GivensStepper({
   rotations,
@@ -146,7 +72,6 @@ export function GivensStepper({
   rMatrix,
   checks,
   decimals,
-  fastPlayTrigger = 0,
   guidedPlayTrigger = 0,
   isActive = true,
 }: GivensStepperProps) {
@@ -161,7 +86,6 @@ export function GivensStepper({
   const speechAdvanceTimerRef = useRef<number | null>(null);
 
   const totalSteps = rotations.length;
-  const isWhiteboardMode = speedMode !== 'fast';
   const speedMs = SPEED_CONFIG[speedMode].ms;
 
   const clearSpeechAdvanceTimer = useCallback(() => {
@@ -200,19 +124,7 @@ export function GivensStepper({
     setIsFinished(false);
   }, [rotations, clearSpeechAdvanceTimer]);
 
-  // Botón externo "Ver en cámara rápida".
-  useEffect(() => {
-    if (fastPlayTrigger === 0 || totalSteps === 0) return;
-    cancelActiveSpeech();
-    clearSpeechAdvanceTimer();
-    setSpeedMode('fast');
-    setStepIndex(0);
-    setStrokeIndex(0);
-    setIsFinished(false);
-    setIsPlaying(true);
-  }, [fastPlayTrigger, totalSteps, clearSpeechAdvanceTimer]);
-
-  // Botón externo "Explicación paso a paso".
+  // Botón externo "Ver explicación paso a paso".
   useEffect(() => {
     if (guidedPlayTrigger === 0 || totalSteps === 0) return;
     cancelActiveSpeech();
@@ -240,39 +152,21 @@ export function GivensStepper({
     if (isFinished) {
       return FINAL_WHITEBOARD_NARRATION;
     }
-    if (!isWhiteboardMode) {
-      return `Gira fila pivote F${stepMath.pivotRow + 1} y fila objetivo F${stepMath.targetRow + 1} para llevar ${stepMath.bText} a 0.`;
-    }
     return stepMath.strokes[strokeIndex].narration;
-  }, [stepMath, isFinished, isWhiteboardMode, strokeIndex]);
+  }, [stepMath, isFinished, strokeIndex]);
 
   const currentSpokenText = useMemo(() => {
     if (!stepMath) return '';
     if (isFinished) {
       return toSpokenSpanish(FINAL_WHITEBOARD_NARRATION);
     }
-    if (!isWhiteboardMode) {
-      return toSpokenSpanish(currentNarration);
-    }
     return stepMath.strokes[strokeIndex].spokenText;
-  }, [stepMath, isFinished, isWhiteboardMode, currentNarration, strokeIndex]);
+  }, [stepMath, isFinished, strokeIndex]);
 
   const advanceAutomatic = useCallback(() => {
     if (totalSteps === 0) return;
 
-    if (!isWhiteboardMode) {
-      setStepIndex((prev) => {
-        if (prev >= totalSteps - 1) {
-          setIsPlaying(false);
-          setIsFinished(true);
-          return prev;
-        }
-        return prev + 1;
-      });
-      return;
-    }
-
-    // En modo pizarra avanza trazo por trazo (0..5) y luego pasa a la siguiente rotación.
+    // Avanza trazo por trazo (0..5) y luego pasa a la siguiente rotación.
     if (strokeIndex < STROKES_PER_ROTATION - 1) {
       setStrokeIndex((prev) => Math.min(STROKES_PER_ROTATION - 1, prev + 1) as WhiteboardStrokeIndex);
       return;
@@ -285,10 +179,10 @@ export function GivensStepper({
       setIsPlaying(false);
       setIsFinished(true);
     }
-  }, [totalSteps, isWhiteboardMode, strokeIndex, safeIndex]);
+  }, [totalSteps, strokeIndex, safeIndex]);
 
   // Avance automático por temporizador cuando la voz no está controlando el ritmo.
-  const voiceDrivesCadence = voiceEnabled && spanishVoice !== null && isWhiteboardMode;
+  const voiceDrivesCadence = voiceEnabled && spanishVoice !== null;
 
   useEffect(() => {
     if (!isPlaying || totalSteps === 0 || voiceDrivesCadence) return;
@@ -329,7 +223,7 @@ export function GivensStepper({
 
     let handled = false;
     const scheduleNextIfPlaying = () => {
-      if (handled || !isPlaying || isFinished || !isWhiteboardMode) return;
+      if (handled || !isPlaying || isFinished) return;
       handled = true;
       clearSpeechAdvanceTimer();
       speechAdvanceTimerRef.current = window.setTimeout(() => {
@@ -343,7 +237,7 @@ export function GivensStepper({
     window.speechSynthesis.speak(utterance);
 
     // Respaldo de seguridad por si algún navegador omite el evento onend.
-    if (isPlaying && !isFinished && isWhiteboardMode) {
+    if (isPlaying && !isFinished) {
       speechAdvanceTimerRef.current = window.setTimeout(() => {
         speechAdvanceTimerRef.current = null;
         if (!handled) {
@@ -367,7 +261,6 @@ export function GivensStepper({
     speedMode,
     isPlaying,
     isFinished,
-    isWhiteboardMode,
     speedMs,
     advanceAutomatic,
     clearSpeechAdvanceTimer,
@@ -453,10 +346,6 @@ export function GivensStepper({
 
   function goPrevStroke() {
     stopPlayback();
-    if (!isWhiteboardMode) {
-      goPrevRotation();
-      return;
-    }
     if (isFinished) {
       setIsFinished(false);
       setStepIndex(totalSteps - 1);
@@ -473,10 +362,6 @@ export function GivensStepper({
 
   function goNextStroke() {
     stopPlayback();
-    if (!isWhiteboardMode) {
-      goNextRotation();
-      return;
-    }
     if (isFinished) return;
     if (strokeIndex < STROKES_PER_ROTATION - 1) {
       setStrokeIndex((prev) => Math.min(STROKES_PER_ROTATION - 1, prev + 1) as WhiteboardStrokeIndex);
@@ -522,8 +407,7 @@ export function GivensStepper({
     }
     const atEnd =
       isFinished ||
-      (!isWhiteboardMode && safeIndex >= totalSteps - 1) ||
-      (isWhiteboardMode && safeIndex >= totalSteps - 1 && strokeIndex >= STROKES_PER_ROTATION - 1);
+      (safeIndex >= totalSteps - 1 && strokeIndex >= STROKES_PER_ROTATION - 1);
 
     if (atEnd) {
       setStepIndex(0);
@@ -537,11 +421,6 @@ export function GivensStepper({
     cancelActiveSpeech();
     clearSpeechAdvanceTimer();
     setSpeedMode(nextMode);
-    if (nextMode === 'fast') {
-      setStrokeIndex(5);
-    } else if (!isFinished && speedMode === 'fast') {
-      setStrokeIndex(0);
-    }
   }
 
   function handleToggleVoice() {
@@ -585,12 +464,11 @@ export function GivensStepper({
     }
   }
 
-  const atVeryStart = safeIndex === 0 && (!isWhiteboardMode || strokeIndex === 0) && !isFinished;
-  const previousValue = previousMatrix[currentStep.targetRow]?.[currentStep.column] ?? 0;
+  const atVeryStart = safeIndex === 0 && strokeIndex === 0 && !isFinished;
 
-  // En pizarra la flecha gira a partir del trazo 4 (índice 3) y marca b -> 0 en trazos 5 y 6.
-  const geometryRotated = isFinished || !isWhiteboardMode || strokeIndex >= 3;
-  const geometryDropCheck = isFinished || !isWhiteboardMode || strokeIndex >= 4;
+  // La flecha gira a partir del trazo 4 (índice 3) y marca b -> 0 en trazos 5 y 6.
+  const geometryRotated = isFinished || strokeIndex >= 3;
+  const geometryDropCheck = isFinished || strokeIndex >= 4;
 
   return (
     <div
@@ -598,7 +476,7 @@ export function GivensStepper({
       aria-label="Paso a paso de rotaciones de Givens"
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className="flex flex-col gap-4 rounded-lg focus-visible:outline-2 focus-visible:outline-primary"
+      className="flex flex-col gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-primary"
     >
       {/* 1. Mapa compacto de ceros bajo la diagonal y progreso */}
       <GivensZeroMap
@@ -608,20 +486,16 @@ export function GivensStepper({
         isFinished={isFinished}
         onSelectStep={handleSelectRotationFromMap}
         activeStroke={strokeIndex}
-        showStrokeProgress={isWhiteboardMode}
+        showStrokeProgress
       />
 
       {/* 2. Narración siempre visible + controles de reproducción, velocidad y voz */}
-      <article className="flex flex-col gap-3 rounded-lg border border-outline-variant bg-surface-container-lowest p-4 shadow-card">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      <article className="flex flex-col gap-2.5 rounded-lg border border-outline-variant bg-surface-container-lowest p-3.5 shadow-card">
+        <div className="flex flex-wrap items-start justify-between gap-2.5">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-label text-label-sm uppercase text-primary">
-                {isFinished
-                  ? 'Resumen'
-                  : isWhiteboardMode
-                    ? stepMath.strokes[strokeIndex].shortTitle
-                    : `Rotación ${safeIndex + 1} de ${totalSteps}`}
+                {isFinished ? 'Resumen' : stepMath.strokes[strokeIndex].shortTitle}
               </span>
               <InfoHint
                 topic="Paso a paso"
@@ -646,10 +520,10 @@ export function GivensStepper({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Selector de velocidad: Para aprender, Normal, Rápida */}
+            {/* Selector de velocidad: Para aprender, Normal */}
             <div
               role="group"
-              aria-label="Velocidad y modo del paso a paso"
+              aria-label="Velocidad del paso a paso"
               className="inline-flex flex-wrap items-center rounded-full border border-outline-variant bg-surface-container p-0.5"
             >
               {SPEED_OPTIONS.map((mode) => (
@@ -689,37 +563,35 @@ export function GivensStepper({
                 ) : (
                   <VolumeOffIcon className="h-3.5 w-3.5 shrink-0" />
                 )}
-                <span>Narrar en voz alta</span>
+                <span>Voz</span>
               </button>
             )}
           </div>
         </div>
 
         {/* Botones de navegación (por trazo y por rotación) */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-outline-variant/70 pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-outline-variant/70 pt-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            {isWhiteboardMode && (
-              <motion.button
-                type="button"
-                onClick={goPrevRotation}
-                disabled={safeIndex === 0 && !isFinished}
-                whileTap={reducedMotion ? undefined : { scale: 0.96 }}
-                aria-label="Rotación anterior"
-                title="Rotación anterior (Shift + Flecha izquierda)"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-on-surface transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
-              >
-                <ChevronsLeftIcon className="h-4 w-4" />
-              </motion.button>
-            )}
+            <motion.button
+              type="button"
+              onClick={goPrevRotation}
+              disabled={safeIndex === 0 && !isFinished}
+              whileTap={reducedMotion ? undefined : { scale: 0.96 }}
+              aria-label="Rotación anterior"
+              title="Rotación anterior (Shift + Flecha izquierda)"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-on-surface transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+            >
+              <ChevronsLeftIcon className="h-4 w-4" />
+            </motion.button>
 
             <motion.button
               type="button"
               onClick={goPrevStroke}
               disabled={atVeryStart}
               whileTap={reducedMotion ? undefined : { scale: 0.96 }}
-              aria-label={isWhiteboardMode ? 'Trazo anterior' : 'Rotación anterior'}
-              title={isWhiteboardMode ? 'Trazo anterior (Flecha izquierda)' : 'Rotación anterior'}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-on-surface transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+              aria-label="Trazo anterior"
+              title="Trazo anterior (Flecha izquierda)"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-on-surface transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
             >
               <ChevronLeftIcon className="h-4 w-4" />
             </motion.button>
@@ -728,7 +600,7 @@ export function GivensStepper({
               type="button"
               onClick={togglePlay}
               whileTap={reducedMotion ? undefined : { scale: 0.97 }}
-              className="inline-flex min-h-9 min-w-[7rem] items-center justify-center gap-1.5 rounded-full bg-primary px-4 py-1.5 font-label text-label-md text-on-primary shadow-card transition-colors hover:bg-primary-container cursor-pointer"
+              className="inline-flex min-h-8 min-w-[6.5rem] items-center justify-center gap-1.5 rounded-full bg-primary px-3.5 py-1 font-label text-label-md text-on-primary shadow-card transition-colors hover:bg-primary-container cursor-pointer"
             >
               {isPlaying ? (
                 <>
@@ -748,26 +620,24 @@ export function GivensStepper({
               onClick={goNextStroke}
               disabled={isFinished}
               whileTap={reducedMotion ? undefined : { scale: 0.96 }}
-              aria-label={isWhiteboardMode ? 'Siguiente trazo' : 'Siguiente rotación'}
-              title={isWhiteboardMode ? 'Siguiente trazo (Flecha derecha)' : 'Siguiente rotación'}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-on-surface transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+              aria-label="Siguiente trazo"
+              title="Siguiente trazo (Flecha derecha)"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-on-surface transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
             >
               <ChevronRightIcon className="h-4 w-4" />
             </motion.button>
 
-            {isWhiteboardMode && (
-              <motion.button
-                type="button"
-                onClick={goNextRotation}
-                disabled={isFinished}
-                whileTap={reducedMotion ? undefined : { scale: 0.96 }}
-                aria-label="Siguiente rotación"
-                title="Siguiente rotación (Shift + Flecha derecha)"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-on-surface transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
-              >
-                <ChevronsRightIcon className="h-4 w-4" />
-              </motion.button>
-            )}
+            <motion.button
+              type="button"
+              onClick={goNextRotation}
+              disabled={isFinished}
+              whileTap={reducedMotion ? undefined : { scale: 0.96 }}
+              aria-label="Siguiente rotación"
+              title="Siguiente rotación (Shift + Flecha derecha)"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-on-surface transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+            >
+              <ChevronsRightIcon className="h-4 w-4" />
+            </motion.button>
 
             <motion.button
               type="button"
@@ -776,7 +646,7 @@ export function GivensStepper({
               whileTap={reducedMotion ? undefined : { scale: 0.96 }}
               aria-label="Reiniciar recorrido"
               title="Reiniciar al principio"
-              className="inline-flex h-9 items-center justify-center gap-1 rounded-full border border-outline-variant bg-surface-container-low px-3 font-label text-label-sm text-on-surface transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+              className="inline-flex h-8 items-center justify-center gap-1 rounded-full border border-outline-variant bg-surface-container-low px-2.5 font-label text-label-sm text-on-surface transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
             >
               <ResetIcon className="h-3.5 w-3.5" />
               <span>Reiniciar</span>
@@ -786,235 +656,33 @@ export function GivensStepper({
               <button
                 type="button"
                 onClick={handleSkipToResult}
-                className="inline-flex h-9 items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest px-3 font-label text-label-sm text-primary transition-colors hover:border-primary hover:bg-surface-container-low cursor-pointer"
+                className="inline-flex h-8 items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest px-2.5 font-label text-label-sm text-primary transition-colors hover:border-primary hover:bg-surface-container-low cursor-pointer"
               >
-                Ver resultado
+                Ver resumen
               </button>
             )}
           </div>
 
           <span className="font-body text-body-sm text-on-surface-variant">
-            {isPlaying
-              ? 'Esc para ver resultado'
-              : isWhiteboardMode
-                ? 'Flechas: trazo · Shift+Flechas: rotación'
-                : 'Flechas o Espacio para controlar'}
+            {isPlaying ? 'Esc para ir al final' : 'Flechas: trazo · Shift+Flechas: rotación'}
           </span>
         </div>
       </article>
 
-      {/* 3. Área principal: Pizarra (o tabla rápida en modo Rápida) + Geometría en movimiento */}
-      <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-12 lg:grid-cols-1 xl:grid-cols-12">
+      {/* 3. Área principal: Pizarra + Geometría en movimiento */}
+      <div className="grid grid-cols-1 items-stretch gap-3 md:grid-cols-12 lg:grid-cols-1 xl:grid-cols-12">
         <div className="md:col-span-7 lg:col-span-1 xl:col-span-7">
-          {isWhiteboardMode ? (
-            <GivensWhiteboard
-              stepMath={stepMath}
-              activeStroke={strokeIndex}
-              isFinished={isFinished}
-              initialMatrix={initialMatrix}
-              qMatrix={qMatrix}
-              rMatrix={rMatrix}
-              checks={checks}
-              decimals={decimals}
-              onSelectStroke={handleSelectStroke}
-            />
-          ) : (
-            /* Cámara rápida compacta sin pizarra detallada */
-            <article className="flex h-full flex-col justify-between gap-4 rounded-lg border border-outline-variant bg-surface-container-lowest p-4 shadow-card sm:p-5">
-              <header className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-title text-title-md text-on-surface">
-                    {isFinished
-                      ? 'Matriz R final'
-                      : `Rotación ${safeIndex + 1} de ${totalSteps} · Columna ${currentStep.column + 1}`}
-                  </h3>
-                  {isFinished && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-success-container px-2.5 py-0.5 font-label text-label-sm text-on-success-container">
-                      <CheckCircleIcon className="h-3.5 w-3.5" />
-                      <span>Listo</span>
-                    </span>
-                  )}
-                </div>
-                <span className="font-body text-body-sm text-on-surface-variant">
-                  Cámara rápida
-                </span>
-              </header>
-
-              <div className="overflow-x-auto rounded-md border border-outline-variant bg-surface-container-low p-3">
-                <table
-                  className="w-full border-separate border-spacing-1.5"
-                  aria-label={
-                    isFinished
-                      ? 'Matriz R final'
-                      : `Matriz R en la rotación ${safeIndex + 1} de ${totalSteps}`
-                  }
-                >
-                  <thead>
-                    <tr>
-                      <th
-                        scope="col"
-                        className="px-1.5 py-1 text-left font-label text-label-sm text-on-surface-variant"
-                      >
-                        Fila
-                      </th>
-                      {(currentStep.r[0] ?? []).map((_, colIdx) => (
-                        <th
-                          key={`col-h-${colIdx}`}
-                          scope="col"
-                          className={`font-mono-tabular px-2 py-1 text-right text-mono-sm ${
-                            !isFinished && colIdx === currentStep.column
-                              ? 'font-semibold text-primary'
-                              : 'text-on-surface-variant'
-                          }`}
-                        >
-                          C{colIdx + 1}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {currentStep.r.map((row, rowIdx) => {
-                      const isPivot = !isFinished && rowIdx === currentStep.pivotRow;
-                      const isTarget = !isFinished && rowIdx === currentStep.targetRow;
-
-                      return (
-                        <tr key={`step-r-${rowIdx}`}>
-                          <th scope="row" className="whitespace-nowrap pr-1 text-left">
-                            <span
-                              className={`font-mono-tabular inline-flex items-center gap-1 rounded-sm px-2 py-1 text-mono-sm ${
-                                isPivot
-                                  ? 'bg-secondary-container font-semibold text-on-secondary-container'
-                                  : isTarget
-                                    ? 'bg-warning-container font-semibold text-on-warning-container'
-                                    : 'text-on-surface-variant'
-                              }`}
-                            >
-                              F{rowIdx + 1}
-                              {isPivot && <span>P</span>}
-                              {isTarget && <span>T</span>}
-                            </span>
-                          </th>
-
-                          {row.map((cell, colIdx) => {
-                            const isAnnihilated =
-                              !isFinished &&
-                              rowIdx === currentStep.targetRow &&
-                              colIdx === currentStep.column;
-                            const isPivotElement =
-                              !isFinished &&
-                              rowIdx === currentStep.pivotRow &&
-                              colIdx === currentStep.column;
-                            const isBelowDiagonalZero = rowIdx > colIdx && isExactZero(cell);
-
-                            let cellState: CellVariantState = 'normal';
-                            if (isFinished) {
-                              cellState = 'final';
-                            } else if (isAnnihilated) {
-                              cellState = 'annihilated';
-                            } else if (isPivot) {
-                              cellState = 'pivot';
-                            } else if (isTarget) {
-                              cellState = 'target';
-                            }
-
-                            const variantCtx: CellVariantContext = {
-                              reducedMotion,
-                              belowDiagonalZero: isBelowDiagonalZero,
-                              pivotElement: isPivotElement,
-                            };
-
-                            return (
-                              <td key={`step-c-${rowIdx}-${colIdx}`} className="p-0">
-                                <motion.div
-                                  key={`cell-${rowIdx}-${colIdx}`}
-                                  variants={CELL_VARIANTS}
-                                  initial="normal"
-                                  animate={cellState}
-                                  custom={variantCtx}
-                                  title={`R[${rowIdx + 1}, ${colIdx + 1}] = ${formatFullPrecision(cell)}`}
-                                  className={`font-mono-tabular relative min-w-[4.25rem] overflow-hidden rounded-sm border px-2.5 py-2 text-right text-mono-sm ${
-                                    isAnnihilated ||
-                                    isPivotElement ||
-                                    (isFinished && isBelowDiagonalZero)
-                                      ? 'font-semibold'
-                                      : ''
-                                  }`}
-                                >
-                                  {isAnnihilated ? (
-                                    <div className="relative flex items-center justify-end">
-                                      {!reducedMotion && (
-                                        <motion.span
-                                          key={`prev-${safeIndex}-${rowIdx}-${colIdx}`}
-                                          aria-hidden="true"
-                                          initial={{ opacity: 0.95, scale: 1, y: 0 }}
-                                          animate={{ opacity: 0, scale: 0.65, y: -7 }}
-                                          transition={{ duration: 0.34, ease: 'easeOut' }}
-                                          className="pointer-events-none absolute right-0 text-warning line-through"
-                                        >
-                                          {formatMatrixNumber(previousValue, decimals)}
-                                        </motion.span>
-                                      )}
-                                      <motion.span
-                                        key={`zero-${safeIndex}-${rowIdx}-${colIdx}`}
-                                        initial={
-                                          reducedMotion
-                                            ? { opacity: 0 }
-                                            : { opacity: 0, scale: 0.65, y: 5 }
-                                        }
-                                        animate={
-                                          reducedMotion
-                                            ? { opacity: 1 }
-                                            : { opacity: 1, scale: 1, y: 0 }
-                                        }
-                                        transition={
-                                          reducedMotion
-                                            ? { duration: 0.1 }
-                                            : { duration: 0.28, delay: 0.1, ease: 'easeOut' }
-                                        }
-                                        className="font-semibold text-on-success-container"
-                                      >
-                                        0
-                                      </motion.span>
-                                    </div>
-                                  ) : (
-                                    formatMatrixNumber(cell, decimals)
-                                  )}
-                                </motion.div>
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <footer className="flex flex-wrap items-center gap-4 font-body text-body-sm text-on-surface-variant">
-                <span className="inline-flex items-center gap-1.5">
-                  <span
-                    aria-hidden="true"
-                    className="h-3 w-3 rounded-full border border-accent-cyan bg-secondary-container"
-                  />
-                  Fila pivote (cian)
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span
-                    aria-hidden="true"
-                    className="h-3 w-3 rounded-full border border-warning bg-warning-container"
-                  />
-                  Fila objetivo (ámbar)
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span
-                    aria-hidden="true"
-                    className="h-3 w-3 rounded-full border border-success bg-success-container"
-                  />
-                  Anulado a 0
-                </span>
-              </footer>
-            </article>
-          )}
+          <GivensWhiteboard
+            stepMath={stepMath}
+            activeStroke={strokeIndex}
+            isFinished={isFinished}
+            initialMatrix={initialMatrix}
+            qMatrix={qMatrix}
+            rMatrix={rMatrix}
+            checks={checks}
+            decimals={decimals}
+            onSelectStroke={handleSelectStroke}
+          />
         </div>
 
         <div className="md:col-span-5 lg:col-span-1 xl:col-span-5">
