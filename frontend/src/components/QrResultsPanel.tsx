@@ -1,9 +1,11 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import type { QrResponse } from '../api/types';
+import { diagnoseFromR } from '../utils/diagnostics';
 import { CHECK_TOLERANCE, formatScientific } from '../utils/matrix';
 import { GivensStepper } from './GivensStepper';
 import { AlertTriangleIcon, CheckCircleIcon, PlayIcon, VerifiedIcon } from './Icons';
+import { MatrixDiagnostics } from './MatrixDiagnostics';
 import { MatrixTable } from './MatrixTable';
 import { StatisticsCard } from './StatisticsCard';
 
@@ -46,6 +48,10 @@ export function QrResultsPanel({ result, inputMatrix, resultId }: QrResultsPanel
       { name: 'R', values: result.r },
     ],
     [result.q, result.r],
+  );
+  const diagnosis = useMemo(
+    () => diagnoseFromR(result.r, result.dimensions.rows, result.dimensions.columns),
+    [result.r, result.dimensions.rows, result.dimensions.columns],
   );
 
   function handleWatchFastMotion() {
@@ -229,6 +235,9 @@ export function QrResultsPanel({ result, inputMatrix, resultId }: QrResultsPanel
             )}
           </div>
         </div>
+
+        {/* Diagnóstico de estabilidad a partir de la diagonal de R */}
+        <MatrixDiagnostics diagnosis={diagnosis} />
 
         {/* Tablas de Q y R */}
         <div

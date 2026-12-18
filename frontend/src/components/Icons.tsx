@@ -559,3 +559,64 @@ export function SpinnerIcon({ className = 'h-4 w-4' }: IconProps) {
     </svg>
   );
 }
+
+/** Icono de línea de tendencia con puntos para el módulo de ajuste por mínimos cuadrados. */
+export function TrendLineIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M3.5 19.5h17" />
+      <path d="M5 16l5-5 4 2.5 5.5-7" />
+      <circle cx="5" cy="16" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="10" cy="11" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="14" cy="13.5" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="19.5" cy="6.5" r="1.4" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** Icono de flecha hacia abajo para secciones desplegables. */
+export function ChevronDownIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
+/** Icono de información circular para ayuda contextual. */
+export function InfoCircleIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M12 11.2v5.2" />
+      <circle cx="12" cy="8" r="0.9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
