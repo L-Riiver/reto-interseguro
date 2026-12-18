@@ -39,7 +39,7 @@ type Options struct {
 	// Reduced devuelve la QR reducida: Q de m x k y R de k x n, con k = min(m, n).
 	Reduced bool
 	// RecordSteps guarda cada rotación con el estado de R tras aplicarla.
-	// Ver MaxStepsDimension.
+	// Ver StepsBytes.
 	RecordSteps bool
 }
 
@@ -119,7 +119,7 @@ func Factorize(a matrix.Matrix, opts Options) Result {
 
 			if opts.RecordSteps {
 				rotations = append(rotations, Rotation{
-					Pivot: pivot, Target: target, Column: col, C: c, S: s, RAfter: r.Clone(),
+					Pivot: pivot, Target: target, Column: col, C: c, S: s, RAfter: snapshot(r),
 				})
 			}
 		}

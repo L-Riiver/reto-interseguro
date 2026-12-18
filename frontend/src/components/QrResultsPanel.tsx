@@ -335,6 +335,28 @@ export function QrResultsPanel({
               </AnimatePresence>
             </div>
 
+            {/* Avisos numéricos de la API (por ejemplo, pivotes de ruido fijados en 0) */}
+            {result.notes && result.notes.length > 0 && (
+              <aside
+                aria-label="Notas del cálculo"
+                className="flex items-start gap-2.5 rounded-lg border border-warning/35 bg-warning-container/45 px-3.5 py-2.5 text-on-warning-container shadow-card"
+              >
+                <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+                <div className="flex min-w-0 flex-col gap-1">
+                  <p className="font-label text-label-sm">
+                    {result.notes.length === 1
+                      ? 'Ajuste numérico aplicado'
+                      : 'Ajustes numéricos aplicados'}
+                  </p>
+                  <ul className="flex flex-col gap-0.5 font-body text-body-sm">
+                    {result.notes.map((note, idx) => (
+                      <li key={idx}>{note}</li>
+                    ))}
+                  </ul>
+                </div>
+              </aside>
+            )}
+
             {/* 3. Matrices Q y R: lado a lado si caben, o en dos pestañas pequeñas si son anchas */}
             {useMatrixTabs ? (
               <div className="flex flex-col gap-2">

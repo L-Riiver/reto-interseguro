@@ -1,11 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion, type Variants } from 'motion/react';
 import type { NamedMatrix, StatisticsResponse } from '../api/types';
-import {
-  formatFullPrecision,
-  formatMatrixNumber,
-  isExactZero,
-} from '../utils/matrix';
+import { formatFullPrecision, formatMatrixNumber } from '../utils/matrix';
 import { ChartBarIcon, CheckCircleIcon, PlayIcon } from './Icons';
 
 interface StatisticsCardProps {
@@ -405,9 +401,18 @@ export function StatisticsCard({
                   {(matrices ?? []).map((matrix, mIdx) => {
                     const rows = matrix.values.length;
                     const cols = matrix.values[0]?.length ?? 0;
-                    const isSquare = rows === cols;
                     const serverEntry = statistics.byMatrix[mIdx];
                     const isDiag = serverEntry?.isDiagonal ?? false;
+                    // Misma regla que statistics-api (D8): tolerancia relativa 1e-9 con piso 1,
+                    // valida tanto para matrices cuadradas como rectangulares.
+                    let maxAbs = 0;
+                    for (const row of matrix.values) {
+                      for (const cellVal of row) {
+                        const abs = Math.abs(cellVal);
+                        if (abs > maxAbs) maxAbs = abs;
+                      }
+                    }
+                    const diagTolerance = 1e-9 * Math.max(1, maxAbs);
 
                     return (
                       <div
@@ -425,7 +430,7 @@ export function StatisticsCard({
                                 : 'bg-surface-container text-on-surface-variant'
                             }`}
                           >
-                            {isDiag ? 'Diagonal' : isSquare ? 'No diagonal' : 'No cuadrada'}
+                            {isDiag ? 'Diagonal' : 'No diagonal'}
                           </span>
                         </div>
 
@@ -441,13 +446,11 @@ export function StatisticsCard({
                                 const offDiagonal = rIdx !== cIdx;
                                 let tone =
                                   'border-outline-variant bg-surface-container-lowest text-on-surface';
-                                if (offDiagonal && isSquare) {
-                                  tone = isExactZero(val)
-                                    ? 'border-success bg-success-container text-on-success-container font-medium'
-                                    : 'border-warning bg-warning-container text-on-warning-container font-semibold';
-                                } else if (offDiagonal) {
+                                if (offDiagonal) {
                                   tone =
-                                    'border-warning/40 bg-warning-container/45 text-on-warning-container';
+                                    Math.abs(val) <= diagTolerance
+                                      ? 'border-success bg-success-container text-on-success-container font-medium'
+                                      : 'border-warning bg-warning-container text-on-warning-container font-semibold';
                                 }
 
                                 return (

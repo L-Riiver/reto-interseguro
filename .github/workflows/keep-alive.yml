@@ -1,0 +1,30 @@
+name: Mantener APIs activas (Render)
+
+on:
+  schedule:
+    # Lunes a viernes de 09:00 a 18:00 hora Lima (UTC-5 = 14:00 a 23:00 UTC).
+    # Render duerme los servicios gratuitos tras 15 min sin trafico; cada 10 min
+    # deja margen frente al jitter de GitHub Actions.
+    - cron: '*/10 14-22 * * 1-5'
+    - cron: '0 23 * * 1-5'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keep-alive-render
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    name: Ping /health de ambas APIs
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Despertar statistics-api y matrix-api
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 65 --retry 1 https://statistics-api-782p.onrender.com/health
+          echo ""
+          curl -fsS --max-time 65 --retry 1 https://matrix-api-l128.onrender.com/health
+          echo ""

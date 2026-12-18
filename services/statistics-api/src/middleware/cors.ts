@@ -2,7 +2,7 @@ import type { RequestHandler } from 'express';
 
 const ALLOWED_METHODS = 'GET, POST, OPTIONS';
 const ALLOWED_HEADERS = 'Authorization, Content-Type, X-Request-Id';
-const EXPOSED_HEADERS = 'X-Request-Id';
+const EXPOSED_HEADERS = 'X-Request-Id, Retry-After';
 const MAX_AGE_SECONDS = '600';
 
 /**

@@ -631,5 +631,7 @@ describe('Endpoints públicos', () => {
     // Assert
     expect(response.status).toBe(204);
     expect(response.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+    expect(response.headers['access-control-expose-headers']).toContain('X-Request-Id');
+    expect(response.headers['access-control-expose-headers']).toContain('Retry-After');
   });
 });

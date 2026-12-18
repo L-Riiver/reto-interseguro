@@ -146,7 +146,7 @@ Qué cubren:
 - **Integración Go a Node** con un `httptest.Server`: respuesta correcta, 500 a 502, timeout a 504, reenvío de `X-Request-Id` y token de servicio.
 - **Estadísticas en Node** con supertest: negativos, un elemento, varias matrices, precisión de la suma, diagonales en matrices cuadradas y rectangulares, cero y ruido de 1e-17.
 
-El estado y las cifras de cobertura están en [`docs/avance.md`](docs/avance.md). La CI de GitHub Actions corre formato, `go vet`, pruebas, `tsc --noEmit`, `npm audit` y el build de ambas imágenes.
+El estado y las cifras de cobertura están en [`docs/avance.md`](docs/avance.md). La CI de GitHub Actions corre formato, `go vet`, pruebas, `tsc --noEmit`, `npm audit`, el build de ambas imágenes y el build del frontend. Un flujo aparte (`keep-alive.yml`) hace ping a `/health` de ambas APIs de lunes a viernes de 09:00 a 18:00 (hora Lima) para mantenerlas activas en Render.
 
 ## Variables de entorno
 
@@ -172,7 +172,7 @@ Todas tienen valor por defecto salvo las claves y la contraseña. Mira `.env.exa
 - Node procesa el cuerpo antes de comprobar el token (D17): sin token, un JSON malformado da 400 y uno demasiado grande 413. El rate limit acota el costo.
 - No hay revocación de tokens ni base de datos: cerrar sesión borra el token del navegador.
 - El rate limit vive en memoria de cada instancia.
-- Aún no hay OpenAPI, fuzzing ni benchmarks (quedaron como P1 y P2), y el frontend limita su editor a 10 x 10 y no muestra `notes`.
+- Aún no hay OpenAPI, fuzzing ni benchmarks (quedaron como P1 y P2), y el frontend limita su editor a 10 x 10.
 
 ## Qué haría en producción
 

@@ -12,6 +12,7 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/cors"
 	"github.com/gofiber/fiber/v3/middleware/helmet"
 	"github.com/gofiber/fiber/v3/middleware/limiter"
+	"github.com/gofiber/fiber/v3/middleware/recover"
 
 	"matrix-api/internal/auth"
 	"matrix-api/internal/config"
@@ -68,14 +69,14 @@ func NewApp(cfg config.Config, logger *slog.Logger, deps Deps) *fiber.App {
 		ProxyHeader:      fiber.HeaderXForwardedFor,
 	})
 
-	app.Use(requestID(), requestLogger(logger), helmet.New())
+	app.Use(requestID(), requestLogger(logger), recover.New(), helmet.New())
 	// cors.New sin orígenes permitiría "*", así que solo se monta si hay lista.
 	if len(cfg.AllowedOrigins) > 0 {
 		app.Use(cors.New(cors.Config{
 			AllowOrigins:  cfg.AllowedOrigins,
 			AllowMethods:  []string{fiber.MethodGet, fiber.MethodPost, fiber.MethodOptions},
 			AllowHeaders:  []string{fiber.HeaderAuthorization, fiber.HeaderContentType, fiber.HeaderXRequestID},
-			ExposeHeaders: []string{fiber.HeaderXRequestID},
+			ExposeHeaders: []string{fiber.HeaderXRequestID, "Retry-After"},
 			MaxAge:        600,
 		}))
 	}

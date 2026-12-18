@@ -83,6 +83,8 @@ export interface QrResponse {
   r: number[][];
   checks: QrChecks;
   rotations?: GivensRotationStep[];
+  /** Avisos de ajustes numéricos aplicados (por ejemplo, pivotes de ruido fijados en 0). */
+  notes?: string[];
   statistics?: StatisticsResponse;
 }
 

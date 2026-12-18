@@ -34,7 +34,7 @@ services:
       - key: STATISTICS_API_URL
         sync: false
       - key: STATISTICS_TIMEOUT_MS
-        value: "10000"
+        value: "45000"
       - key: JWT_PRIVATE_KEY
         sync: false
       - key: JWT_PUBLIC_KEY
