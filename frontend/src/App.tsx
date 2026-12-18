@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
 import type { NamedMatrix, QrResponse, StatisticsResponse } from './api/types';
 import {
@@ -8,6 +8,7 @@ import {
 import {
   AlertTriangleIcon,
   ChartBarIcon,
+  CheckCircleIcon,
   ClockIcon,
   CloseIcon,
   LogoutIcon,
@@ -91,6 +92,23 @@ function AppShell() {
   const [directResultMatrices, setDirectResultMatrices] = useState<NamedMatrix[]>([]);
   const [extendingSession, setExtendingSession] = useState(false);
   const [extendError, setExtendError] = useState<string | null>(null);
+
+  // Cada renovación hace que el reloj vuelva a 15:00. Se resalta con un pulso
+  // y un aviso breve para que el reinicio no pase desapercibido.
+  const [renewTick, setRenewTick] = useState(0);
+  const [showRenewToast, setShowRenewToast] = useState(false);
+  const lastExpiresAtRef = useRef<number | null>(null);
+  const expiresAt = auth.session?.expiresAt ?? null;
+  useEffect(() => {
+    const previous = lastExpiresAtRef.current;
+    lastExpiresAtRef.current = expiresAt;
+    // Solo cuenta como renovación si el vencimiento avanza (no el login inicial).
+    if (previous === null || expiresAt === null || expiresAt - previous < 5_000) return;
+    setRenewTick((tick) => tick + 1);
+    setShowRenewToast(true);
+    const timer = window.setTimeout(() => setShowRenewToast(false), 2600);
+    return () => window.clearTimeout(timer);
+  }, [expiresAt]);
 
   const handleUserAction = useCallback(() => {
     setExtendError(null);
@@ -191,7 +209,16 @@ function AppShell() {
               <span className="max-w-[8rem] truncate font-body text-body-sm font-medium text-on-surface">
                 {auth.session.username}
               </span>
-              <span
+              <motion.span
+                key={renewTick}
+                initial={
+                  renewTick > 0 && !reducedMotion
+                    ? { scale: 1.25, backgroundColor: '#B3FFF3' }
+                    : false
+                }
+                // Hex de los tokens: motion no interpola variables CSS.
+                animate={{ scale: 1, backgroundColor: expiringSoon ? '#FFDCC3' : '#E7ECF7' }}
+                transition={{ duration: 0.6, ease: [0.2, 0, 0, 1] }}
                 role="status"
                 aria-label={`Tiempo restante de sesión: ${countdownText}`}
                 title={
@@ -207,7 +234,7 @@ function AppShell() {
               >
                 <ClockIcon className="h-3 w-3 shrink-0" />
                 {countdownText}
-              </span>
+              </motion.span>
               <button
                 type="button"
                 onClick={() => void handleHeaderExtend()}
@@ -226,6 +253,23 @@ function AppShell() {
                 </span>
               </button>
             </div>
+
+            <AnimatePresence>
+              {showRenewToast && (
+                <motion.div
+                  key="renew-toast"
+                  role="status"
+                  initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+                  transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
+                  className="absolute right-4 top-full mt-2 inline-flex items-center gap-2 rounded-full bg-success-container px-3 py-1.5 font-label text-label-md text-on-success-container shadow-elevated sm:right-6"
+                >
+                  <CheckCircleIcon className="h-4 w-4 shrink-0" />
+                  Sesión extendida: 15:00
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             <button
               type="button"
