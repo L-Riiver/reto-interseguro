@@ -2,7 +2,7 @@ interface IconProps {
   className?: string;
 }
 
-/** Icono de cuadrícula matricial para la marca, cabecera y pestañas. */
+/** Icono de matriz 3x3 para factorización QR, cabecera y pestañas. */
 export function MatrixGridIcon({ className = 'h-4 w-4' }: IconProps) {
   return (
     <svg
@@ -15,12 +15,24 @@ export function MatrixGridIcon({ className = 'h-4 w-4' }: IconProps) {
       className={className}
       aria-hidden="true"
     >
-      <path d="M5 4H3v16h2" />
-      <path d="M19 4h2v16h-2" />
-      <circle cx="9" cy="8.5" r="1.2" fill="currentColor" stroke="none" />
-      <circle cx="15" cy="8.5" r="1.2" fill="currentColor" stroke="none" />
-      <circle cx="9" cy="15.5" r="1.2" fill="currentColor" stroke="none" />
-      <circle cx="15" cy="15.5" r="1.2" fill="currentColor" stroke="none" />
+      {/* Corchetes de la matriz */}
+      <path d="M5.5 3.5H3.5v17h2" />
+      <path d="M18.5 3.5h2v17h-2" />
+
+      {/* Matriz 3x3 */}
+      <g fill="currentColor" stroke="none">
+        <rect x="7" y="5" width="3" height="3" rx="0.6" />
+        <rect x="10.5" y="5" width="3" height="3" rx="0.6" />
+        <rect x="14" y="5" width="3" height="3" rx="0.6" />
+
+        <rect x="7" y="10.5" width="3" height="3" rx="0.6" />
+        <rect x="10.5" y="10.5" width="3" height="3" rx="0.6" />
+        <rect x="14" y="10.5" width="3" height="3" rx="0.6" />
+
+        <rect x="7" y="16" width="3" height="3" rx="0.6" />
+        <rect x="10.5" y="16" width="3" height="3" rx="0.6" />
+        <rect x="14" y="16" width="3" height="3" rx="0.6" />
+      </g>
     </svg>
   );
 }
