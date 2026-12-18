@@ -1,58 +1,168 @@
 @import "tailwindcss";
 
+/* Tokens del sistema de diseño Interseguro Analytics (tema claro WCAG AA). */
+@theme {
+  --color-primary: #003F97;
+  --color-on-primary: #FFFFFF;
+  --color-primary-container: #0855C4;
+  --color-on-primary-container: #FFFFFF;
+
+  --color-accent-cyan: #00A9E0;
+  --color-accent-magenta: #E3006E;
+
+  --color-secondary: #006688;
+  --color-on-secondary: #FFFFFF;
+  --color-secondary-container: #C2E8FF;
+  --color-on-secondary-container: #003549;
+
+  --color-tertiary: #890040;
+  --color-on-tertiary: #FFFFFF;
+  --color-tertiary-container: #FFD9E0;
+  --color-on-tertiary-container: #66002D;
+
+  --color-error: #BA1A1A;
+  --color-on-error: #FFFFFF;
+  --color-error-container: #FFDAD6;
+  --color-on-error-container: #93000A;
+
+  --color-success: #006A61;
+  --color-on-success: #FFFFFF;
+  --color-success-container: #B3FFF3;
+  --color-on-success-container: #003732;
+
+  --color-warning: #904D00;
+  --color-on-warning: #FFFFFF;
+  --color-warning-container: #FFDCC3;
+  --color-on-warning-container: #4D2600;
+
+  --color-background: #F5F7FC;
+  --color-on-background: #191B22;
+  --color-surface: #F5F7FC;
+  --color-surface-dim: #D9D9E3;
+  --color-surface-bright: #FFFFFF;
+  --color-surface-container-lowest: #FFFFFF;
+  --color-surface-container-low: #EFF2FA;
+  --color-surface-container: #E7ECF7;
+  --color-surface-container-high: #DFE5F2;
+  --color-surface-container-highest: #D6DDEC;
+  --color-on-surface: #191B22;
+  --color-surface-variant: #DFE2F2;
+  --color-on-surface-variant: #424653;
+
+  --color-outline: #737785;
+  --color-outline-variant: #C3C6D5;
+  --color-inverse-surface: #2E3038;
+  --color-inverse-on-surface: #F0F0FA;
+  --color-inverse-primary: #B0C6FF;
+
+  --font-display: "Alata", sans-serif;
+  --font-headline: "Alata", sans-serif;
+  --font-title: "Instrument Sans", sans-serif;
+  --font-body: "Instrument Sans", sans-serif;
+  --font-label: "Instrument Sans", sans-serif;
+  --font-sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "Source Code Pro", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --text-display-lg: 2.25rem;
+  --text-display-lg--line-height: 2.75rem;
+  --text-display-lg--letter-spacing: -0.5px;
+
+  --text-display-lg-mobile: 1.75rem;
+  --text-display-lg-mobile--line-height: 2.25rem;
+  --text-display-lg-mobile--letter-spacing: -0.25px;
+
+  --text-headline-lg: 1.625rem;
+  --text-headline-lg--line-height: 2.125rem;
+  --text-headline-lg--letter-spacing: -0.2px;
+
+  --text-headline-md: 1.25rem;
+  --text-headline-md--line-height: 1.75rem;
+
+  --text-title-md: 1rem;
+  --text-title-md--line-height: 1.5rem;
+  --text-title-md--font-weight: 600;
+
+  --text-body-lg: 1rem;
+  --text-body-lg--line-height: 1.5rem;
+
+  --text-body-md: 0.875rem;
+  --text-body-md--line-height: 1.25rem;
+
+  --text-body-sm: 0.75rem;
+  --text-body-sm--line-height: 1rem;
+  --text-body-sm--letter-spacing: 0.1px;
+
+  --text-label-lg: 0.875rem;
+  --text-label-lg--line-height: 1.25rem;
+  --text-label-lg--letter-spacing: 0.1px;
+  --text-label-lg--font-weight: 600;
+
+  --text-label-md: 0.75rem;
+  --text-label-md--line-height: 1rem;
+  --text-label-md--letter-spacing: 0.2px;
+  --text-label-md--font-weight: 600;
+
+  --text-label-sm: 0.75rem;
+  --text-label-sm--line-height: 0.875rem;
+  --text-label-sm--letter-spacing: 0.3px;
+  --text-label-sm--font-weight: 600;
+
+  --text-mono-md: 0.875rem;
+  --text-mono-md--line-height: 1.25rem;
+  --text-mono-md--font-weight: 500;
+
+  --text-mono-sm: 0.75rem;
+  --text-mono-sm--line-height: 1rem;
+  --text-mono-sm--font-weight: 500;
+
+  --radius-sm: 6px;
+  --radius-input: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-full: 9999px;
+
+  --shadow-card: 0 1px 2px rgba(0, 44, 111, 0.05), 0 4px 12px rgba(0, 44, 111, 0.04);
+  --shadow-elevated: 0 4px 16px rgba(0, 44, 111, 0.08), 0 1px 3px rgba(0, 44, 111, 0.05);
+
+  --ease-state-change: ease-out;
+  --ease-surface-enter: cubic-bezier(0.2, 0, 0, 1);
+  --ease-surface-exit: cubic-bezier(0.3, 0, 1, 1);
+}
+
 @layer base {
   :root {
-    color-scheme: dark;
+    color-scheme: light;
   }
 
   html {
-    background-color: #070b12;
-    color: #e2e8f0;
-    font-family:
-      ui-sans-serif,
-      system-ui,
-      -apple-system,
-      BlinkMacSystemFont,
-      "Segoe UI",
-      Roboto,
-      "Helvetica Neue",
-      Arial,
-      sans-serif;
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
+    font-family: var(--font-body);
   }
 
   body {
     min-height: 100vh;
-    background-color: #070b12;
-    background-image:
-      radial-gradient(ellipse 80% 45% at 50% -10%, rgba(6, 182, 212, 0.14), transparent 70%),
-      radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px);
-    background-size: 100% 100%, 24px 24px;
-    background-attachment: fixed;
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
   }
 
   *:focus-visible {
-    outline: 2px solid #22d3ee;
+    outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
 }
 
 .font-mono-tabular {
-  font-family:
-    ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    Monaco,
-    Consolas,
-    "Liberation Mono",
-    "Courier New",
-    monospace;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
 .matrix-brackets {
   position: relative;
   display: inline-block;
-  padding: 0.45rem 0.7rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-sm);
 }
 
 .matrix-brackets::before,
@@ -61,47 +171,46 @@
   position: absolute;
   top: 0.15rem;
   bottom: 0.15rem;
-  width: 0.55rem;
+  width: 0.5rem;
   pointer-events: none;
-  border-color: rgba(34, 211, 238, 0.45);
 }
 
 .matrix-brackets::before {
   left: 0;
-  border-left: 2px solid rgba(34, 211, 238, 0.45);
-  border-top: 2px solid rgba(34, 211, 238, 0.45);
-  border-bottom: 2px solid rgba(34, 211, 238, 0.45);
-  border-top-left-radius: 3px;
-  border-bottom-left-radius: 3px;
+  border-left: 2px solid var(--color-accent-cyan);
+  border-top: 2px solid var(--color-accent-cyan);
+  border-bottom: 2px solid var(--color-accent-cyan);
+  border-top-left-radius: 4px;
+  border-bottom-left-radius: 4px;
 }
 
 .matrix-brackets::after {
   right: 0;
-  border-right: 2px solid rgba(34, 211, 238, 0.45);
-  border-top: 2px solid rgba(34, 211, 238, 0.45);
-  border-bottom: 2px solid rgba(34, 211, 238, 0.45);
-  border-top-right-radius: 3px;
-  border-bottom-right-radius: 3px;
+  border-right: 2px solid var(--color-accent-cyan);
+  border-top: 2px solid var(--color-accent-cyan);
+  border-bottom: 2px solid var(--color-accent-cyan);
+  border-top-right-radius: 4px;
+  border-bottom-right-radius: 4px;
 }
 
-/* Barras de desplazamiento sobrias para tablas de matrices grandes */
+/* Barras de desplazamiento discretas acordes al tema claro para matrices grandes. */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.6);
+  background: var(--color-surface-container-low);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(71, 85, 105, 0.7);
+  background: var(--color-outline-variant);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.9);
+  background: var(--color-outline);
 }
 
 @media (prefers-reduced-motion: reduce) {

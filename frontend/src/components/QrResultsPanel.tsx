@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import type { QrResponse } from '../api/types';
 import { CHECK_TOLERANCE, formatScientific } from '../utils/matrix';
 import { GivensStepper } from './GivensStepper';
-import { AlertTriangleIcon, CheckCircleIcon } from './Icons';
+import { AlertTriangleIcon, CheckCircleIcon, VerifiedIcon } from './Icons';
 import { MatrixTable } from './MatrixTable';
 import { StatisticsCard } from './StatisticsCard';
 
@@ -13,55 +13,140 @@ interface QrResultsPanelProps {
   resultId: string;
 }
 
+type ResultSubTab = 'qr' | 'steps' | 'stats';
+
 /**
- * Panel completo de resultados QR: insignias de verificación numérica, tablas Q y R,
- * paso a paso de rotaciones de Givens y tarjeta de estadísticas.
+ * Panel de resultados QR organizado en pestañas progresivas:
+ * Matrices Q y R, Paso a paso y Estadísticas.
  */
 export function QrResultsPanel({ result, inputMatrix, resultId }: QrResultsPanelProps) {
   const reducedMotion = useReducedMotion();
+  const [activeSubTab, setActiveSubTab] = useState<ResultSubTab>('qr');
   const [decimals, setDecimals] = useState<4 | 6>(4);
+  const tabRefs = useRef<Partial<Record<ResultSubTab, HTMLButtonElement | null>>>({});
 
   const reconOk = result.checks.reconstructionError < CHECK_TOLERANCE;
   const orthoOk = result.checks.orthogonalityError < CHECK_TOLERANCE;
+  const allVerified = reconOk && orthoOk;
   const diagonalSet = new Set(result.statistics?.diagonalMatrices ?? []);
+
+  const availableTabs: { id: ResultSubTab; label: string }[] = [
+    { id: 'qr', label: 'Matrices Q y R' },
+    ...(result.rotations !== undefined ? [{ id: 'steps' as const, label: 'Paso a paso' }] : []),
+    ...(result.statistics !== undefined ? [{ id: 'stats' as const, label: 'Estadísticas' }] : []),
+  ];
+
+  const maxMatrixCols = Math.max(result.q[0]?.length ?? 0, result.r[0]?.length ?? 0);
+  const stackMatrices = maxMatrixCols > 4;
+
+  function handleSubTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % availableTabs.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + availableTabs.length) % availableTabs.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = availableTabs.length - 1;
+    }
+
+    if (nextIndex !== null) {
+      event.preventDefault();
+      const nextId = availableTabs[nextIndex].id;
+      setActiveSubTab(nextId);
+      tabRefs.current[nextId]?.focus();
+    }
+  }
 
   return (
     <motion.div
       key={resultId}
-      initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+      initial={reducedMotion ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
-      transition={reducedMotion ? { duration: 0 } : { duration: 0.24, ease: 'easeOut' }}
+      transition={reducedMotion ? { duration: 0 } : { duration: 0.22, ease: 'easeOut' }}
       aria-live="polite"
-      className="space-y-5"
+      className="flex flex-col gap-4"
     >
-      {/* Cabecera de resultados y checks numéricos */}
-      <section className="rounded-2xl border border-slate-800/90 bg-[#0d1421]/90 p-5 shadow-lg shadow-black/25">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold text-slate-100">
-              Factorización QR ({result.method})
-            </h2>
-            <span className="font-mono-tabular rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-xs text-slate-300">
-              A: {result.dimensions.rows}x{result.dimensions.columns}
-            </span>
-            <span className="rounded-md border border-cyan-500/35 bg-cyan-500/10 px-2 py-0.5 text-xs font-medium text-cyan-200">
-              Modo: {result.mode === 'reduced' ? 'reducida' : 'completa'}
-            </span>
-          </div>
+      {/* Barra superior: subpestañas, modo, insignia de verificación y selector de decimales */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-outline-variant bg-surface-container-lowest p-3.5 shadow-card sm:p-4">
+        <div
+          role="tablist"
+          aria-label="Vistas de resultado"
+          className="inline-flex flex-wrap items-center gap-1 rounded-full border border-outline-variant bg-surface-container p-1"
+        >
+          {availableTabs.map((tab, index) => {
+            const selected = activeSubTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                ref={(el) => {
+                  tabRefs.current[tab.id] = el;
+                }}
+                type="button"
+                role="tab"
+                id={`res-tab-${tab.id}`}
+                aria-selected={selected}
+                aria-controls={`res-panel-${tab.id}`}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => setActiveSubTab(tab.id)}
+                onKeyDown={(event) => handleSubTabKeyDown(event, index)}
+                className={`rounded-full px-3.5 py-1.5 font-label text-label-md transition-colors duration-150 cursor-pointer ${
+                  selected
+                    ? 'bg-primary text-on-primary shadow-card'
+                    : 'text-on-surface-variant hover:text-on-surface'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
 
-          <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-[#080d16] p-1">
-            <span className="px-2 text-xs text-slate-400">Decimales</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-mono-tabular inline-flex items-center rounded-full bg-surface-container px-2.5 py-1 text-mono-sm text-on-surface-variant">
+            A: {result.dimensions.rows}×{result.dimensions.columns}
+          </span>
+          <span className="inline-flex items-center rounded-full bg-secondary-container px-2.5 py-1 font-label text-label-sm text-on-secondary-container">
+            Modo: {result.mode === 'reduced' ? 'reducida' : 'completa'}
+          </span>
+
+          {allVerified ? (
+            <span
+              title={`Reconstrucción: ${formatScientific(result.checks.reconstructionError)} | Ortogonalidad: ${formatScientific(result.checks.orthogonalityError)}`}
+              className="inline-flex items-center gap-1.5 rounded-full bg-success-container px-3 py-1 font-label text-label-sm text-on-success-container"
+            >
+              <VerifiedIcon className="h-4 w-4 shrink-0" />
+              <span>Precisión verificada</span>
+            </span>
+          ) : (
+            <span
+              title={`Reconstrucción: ${formatScientific(result.checks.reconstructionError)} | Ortogonalidad: ${formatScientific(result.checks.orthogonalityError)}`}
+              className="inline-flex items-center gap-1.5 rounded-full bg-warning-container px-3 py-1 font-label text-label-sm text-on-warning-container"
+            >
+              <AlertTriangleIcon className="h-4 w-4 shrink-0" />
+              <span>Revisar precisión</span>
+            </span>
+          )}
+
+          <div
+            role="group"
+            aria-label="Cantidad de decimales"
+            className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container p-1"
+          >
             {([4, 6] as const).map((option) => (
               <button
                 key={option}
                 type="button"
                 onClick={() => setDecimals(option)}
                 aria-pressed={decimals === option}
-                className={`font-mono-tabular rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${
+                title={`${option} decimales`}
+                aria-label={`${option} decimales`}
+                className={`font-mono-tabular inline-flex h-7 w-7 items-center justify-center rounded-full text-mono-sm transition-colors duration-150 cursor-pointer ${
                   decimals === option
-                    ? 'bg-cyan-400 text-slate-950'
-                    : 'text-slate-300 hover:bg-slate-800'
+                    ? 'bg-primary text-on-primary'
+                    : 'text-on-surface-variant hover:text-on-surface'
                 }`}
               >
                 {option}
@@ -69,86 +154,111 @@ export function QrResultsPanel({ result, inputMatrix, resultId }: QrResultsPanel
             ))}
           </div>
         </div>
-
-        {/* Insignias de verificación (checks < 1e-10) */}
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800/90 bg-[#080d16]/90 px-4 py-3">
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-slate-300">Error de reconstrucción</p>
-              <p className="font-mono-tabular mt-0.5 text-sm font-semibold text-slate-100">
-                {formatScientific(result.checks.reconstructionError)}
-              </p>
-              <p className="text-[11px] text-slate-500">||Q * R - A||_F / max(1, ||A||_F)</p>
-            </div>
-            <CheckBadge verified={reconOk} />
-          </div>
-
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800/90 bg-[#080d16]/90 px-4 py-3">
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-slate-300">Error de ortogonalidad</p>
-              <p className="font-mono-tabular mt-0.5 text-sm font-semibold text-slate-100">
-                {formatScientific(result.checks.orthogonalityError)}
-              </p>
-              <p className="text-[11px] text-slate-500">||Q^T * Q - I||_F</p>
-            </div>
-            <CheckBadge verified={orthoOk} />
-          </div>
-        </div>
-      </section>
-
-      {/* Tablas de matrices Q y R */}
-      <div className="grid gap-5 xl:grid-cols-2">
-        <MatrixTable
-          title="Matriz Q (ortogonal)"
-          values={result.q}
-          decimals={decimals}
-          animationKey={`${resultId}-q`}
-          badge={diagonalSet.has('Q') ? 'Diagonal' : undefined}
-        />
-        <MatrixTable
-          title="Matriz R (triangular superior)"
-          values={result.r}
-          decimals={decimals}
-          highlightExactZeros
-          animationKey={`${resultId}-r`}
-          badge={diagonalSet.has('R') ? 'Diagonal' : undefined}
-        />
       </div>
 
-      {/* Paso a paso de Givens */}
+      {/*
+        Los paneles siguen montados y se ocultan con hidden: así el paso a paso
+        conserva su paso, su reproducción y su velocidad al cambiar de pestaña.
+        La clase hidden evita que display:flex anule el atributo.
+      */}
+      <div
+        id="res-panel-qr"
+        role="tabpanel"
+        aria-labelledby="res-tab-qr"
+        tabIndex={0}
+        hidden={activeSubTab !== 'qr'}
+        className={activeSubTab === 'qr' ? 'flex flex-col gap-4' : 'hidden'}
+      >
+        {/* Resumen numérico compacto de precisión */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-outline-variant bg-surface-container-lowest p-4 shadow-card">
+            <div>
+              <p className="font-label text-label-sm text-on-surface-variant">
+                Error de reconstrucción
+              </p>
+              <p className="font-mono-tabular mt-0.5 text-title-md text-on-surface">
+                {formatScientific(result.checks.reconstructionError)}
+              </p>
+            </div>
+            {reconOk ? (
+              <CheckCircleIcon className="h-5 w-5 shrink-0 text-success" />
+            ) : (
+              <AlertTriangleIcon className="h-5 w-5 shrink-0 text-warning" />
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-outline-variant bg-surface-container-lowest p-4 shadow-card">
+            <div>
+              <p className="font-label text-label-sm text-on-surface-variant">
+                Error de ortogonalidad
+              </p>
+              <p className="font-mono-tabular mt-0.5 text-title-md text-on-surface">
+                {formatScientific(result.checks.orthogonalityError)}
+              </p>
+            </div>
+            {orthoOk ? (
+              <CheckCircleIcon className="h-5 w-5 shrink-0 text-success" />
+            ) : (
+              <AlertTriangleIcon className="h-5 w-5 shrink-0 text-warning" />
+            )}
+          </div>
+        </div>
+
+        {/* Tablas de Q y R */}
+        <div
+          className={`grid grid-cols-1 items-stretch gap-4 ${
+            stackMatrices ? '' : 'md:grid-cols-2'
+          }`}
+        >
+          <MatrixTable
+            title="Matriz Q"
+            subtitle="Ortogonal"
+            values={result.q}
+            decimals={decimals}
+            animationKey={`${resultId}-q`}
+            badge={diagonalSet.has('Q') ? 'Diagonal' : undefined}
+          />
+          <MatrixTable
+            title="Matriz R"
+            subtitle="Triangular superior"
+            values={result.r}
+            decimals={decimals}
+            highlightExactZeros
+            animationKey={`${resultId}-r`}
+            badge={diagonalSet.has('R') ? 'Diagonal' : undefined}
+          />
+        </div>
+      </div>
+
       {result.rotations !== undefined && (
-        <GivensStepper
-          rotations={result.rotations}
-          initialMatrix={inputMatrix}
-          decimals={decimals}
-        />
+        <div
+          id="res-panel-steps"
+          role="tabpanel"
+          aria-labelledby="res-tab-steps"
+          tabIndex={0}
+          hidden={activeSubTab !== 'steps'}
+          className={activeSubTab === 'steps' ? 'block' : 'hidden'}
+        >
+          <GivensStepper
+            rotations={result.rotations}
+            initialMatrix={inputMatrix}
+            decimals={decimals}
+          />
+        </div>
       )}
 
-      {/* Estadísticas devueltas por matrix-api vía statistics-api */}
-      {result.statistics && (
-        <StatisticsCard
-          statistics={result.statistics}
-          title="Estadísticas de Q y R"
-          sourceLabel="Go -> Node"
-        />
+      {result.statistics !== undefined && (
+        <div
+          id="res-panel-stats"
+          role="tabpanel"
+          aria-labelledby="res-tab-stats"
+          tabIndex={0}
+          hidden={activeSubTab !== 'stats'}
+          className={activeSubTab === 'stats' ? 'block' : 'hidden'}
+        >
+          <StatisticsCard statistics={result.statistics} title="Estadísticas de Q y R" />
+        </div>
       )}
     </motion.div>
-  );
-}
-
-function CheckBadge({ verified }: { verified: boolean }) {
-  if (verified) {
-    return (
-      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-200">
-        <CheckCircleIcon className="h-3.5 w-3.5 text-emerald-300" />
-        Verificado
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-200">
-      <AlertTriangleIcon className="h-3.5 w-3.5 text-amber-300" />
-      Revisar (&gt;= 1e-10)
-    </span>
   );
 }

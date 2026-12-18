@@ -10,7 +10,7 @@ Estado vivo del proyecto. Todo agente lo lee al empezar y lo actualiza al termin
 ## Siguiente paso
 
 1. **Fase de pruebas** con el módulo completo (lista abajo). Es lo único P0 sin hacer.
-2. Frontend en producción (https://matrix-frontend-7ug8.onrender.com): Patrick lo está usando; anotar aquí lo que haya que pulir.
+2. Frontend rediseñado con el diseño de Stitch (`docs/diseno/stitch/`, paleta Interseguro, sin textos técnicos). Build correcto y login revisado en local; falta revisar en el navegador las pantallas con sesión iniciada (QR, paso a paso, estadísticas).
 3. README completo y `docs/decisiones.md` completo.
 
 ## Bloqueos
@@ -87,3 +87,4 @@ Una línea por sesión: fecha, PC o agente, qué se hizo, qué quedó pendiente.
 - 17/12 19:00, Claude Code + Gemini (agy): fase 3 implementada y probada con compose; frontend en curso con Gemini (gemini-4-neon-xhigh), subido a medias para continuar en otra PC.
 - 17/12 19:20, Gemini (agy) terminó el frontend: compila y tipa sin errores; falta revisarlo en el navegador. CI arreglada (la prueba de /health de Node necesitaba config).
 - 17/12, Claude Code: `.env` con claves JWT y contraseña demo generado en local; humo en Render correcto (health, ready, 401 sin token o con token falso, CORS solo para el frontend de producción, el bundle apunta a las APIs de Render). El login autenticado lo probó Patrick desde el frontend.
+- 17/12 23:00, Claude Code + Gemini (agy, gemini-4-neon-high) + Sonnet (agy, revisión): frontend rediseñado según Stitch (tema claro Interseguro, sin nombres de servicios ni avisos técnicos); revisión con 9 hallazgos, 8 corregidos; build correcto. En esta PC no hay Docker ni Go, así que no se probó con sesión iniciada.

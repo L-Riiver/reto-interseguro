@@ -1,12 +1,17 @@
-import { useState } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
-import { API_CONFIG } from './api/config';
 import type { QrResponse, StatisticsResponse } from './api/types';
 import {
   DirectStatisticsPanel,
   type DirectMatrixItem,
 } from './components/DirectStatisticsPanel';
-import { ChartBarIcon, LogoutIcon, MatrixGridIcon } from './components/Icons';
+import {
+  ChartBarIcon,
+  ClockIcon,
+  LogoutIcon,
+  MatrixGridIcon,
+  UserIcon,
+} from './components/Icons';
 import { LoginView } from './components/LoginView';
 import { MatrixWorkspace, type WorkspaceResult } from './components/MatrixWorkspace';
 import { useAuth } from './hooks/useAuth';
@@ -15,6 +20,19 @@ import { formatCountdown, matrixToGrid, PRESET_MATRICES } from './utils/matrix';
 type ActiveTab = 'qr' | 'statistics';
 
 const INITIAL_MAIN_GRID = matrixToGrid(PRESET_MATRICES[1].values);
+
+const MODULE_TABS = [
+  {
+    id: 'qr',
+    label: 'Factorización QR y rotación',
+    Icon: MatrixGridIcon,
+  },
+  {
+    id: 'statistics',
+    label: 'Estadísticas de matriz',
+    Icon: ChartBarIcon,
+  },
+] as const;
 
 function createInitialDirectItems(): DirectMatrixItem[] {
   return [
@@ -38,8 +56,8 @@ function createInitialDirectItems(): DirectMatrixItem[] {
 }
 
 /**
- * Aplicación principal: controla la sesión JWT, la barra superior y el cambio
- * animado entre el flujo QR/Rotación (Go -> Node) y estadísticas directas (Node).
+ * Aplicación principal de Interseguro Analítica matricial: controla la sesión,
+ * la cabecera corporativa y la navegación entre factorización QR y estadísticas.
  */
 export function App() {
   return (
@@ -52,6 +70,10 @@ export function App() {
 function AppShell() {
   const reducedMotion = useReducedMotion();
   const auth = useAuth();
+  const tabRefs = useRef<Record<ActiveTab, HTMLButtonElement | null>>({
+    qr: null,
+    statistics: null,
+  });
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('qr');
   const [mainGrid, setMainGrid] = useState<string[][]>(() => INITIAL_MAIN_GRID);
@@ -67,7 +89,7 @@ function AppShell() {
       <>
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-cyan-400 focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-slate-950"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-primary focus:px-4 focus:py-2 focus:font-label focus:text-label-lg focus:text-on-primary focus:shadow-elevated"
         >
           Saltar al contenido principal
         </a>
@@ -82,46 +104,71 @@ function AppShell() {
 
   const expiringSoon = auth.remainingSeconds <= 120;
 
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % MODULE_TABS.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + MODULE_TABS.length) % MODULE_TABS.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = MODULE_TABS.length - 1;
+    }
+
+    if (nextIndex !== null) {
+      event.preventDefault();
+      const nextId = MODULE_TABS[nextIndex].id;
+      setActiveTab(nextId);
+      tabRefs.current[nextId]?.focus();
+    }
+  }
+
   return (
-    <div className="min-h-screen pb-14">
+    <div className="flex min-h-screen flex-col bg-surface text-on-surface">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-cyan-400 focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-slate-950"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-primary focus:px-4 focus:py-2 focus:font-label focus:text-label-lg focus:text-on-primary focus:shadow-elevated"
       >
         Saltar al contenido principal
       </a>
 
-      {/* Cabecera fija con estado de sesión */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#070b12]/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      {/* Cabecera institucional fija */}
+      <header className="sticky top-0 z-30 border-b border-outline-variant bg-surface-container-lowest/95 shadow-card backdrop-blur-sm">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-cyan-500/35 bg-cyan-500/10 text-cyan-300">
+            <div
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary text-on-primary shadow-card"
+              aria-hidden="true"
+            >
               <MatrixGridIcon className="h-5 w-5" />
             </div>
-            <div>
-              <h1 className="text-sm font-semibold tracking-tight text-slate-50 sm:text-base">
-                QR por rotaciones de Givens
+            <div className="flex flex-col">
+              <h1 className="font-headline text-headline-md leading-tight text-primary">
+                Interseguro
               </h1>
-              <p className="text-xs text-slate-400">
-                matrix-api (Go + Fiber) y statistics-api (Node + Express)
-              </p>
+              <p className="font-body text-body-sm text-on-surface-variant">Analítica matricial</p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-[#0d1421] px-3 py-1.5 text-xs">
-              <span className="text-slate-400">Sesión:</span>
-              <span className="font-mono-tabular font-semibold text-slate-100">
+            <div
+              className="inline-flex items-center gap-2 rounded-full border border-outline-variant bg-surface-container-low px-3 py-1.5"
+              aria-label="Sesión activa"
+            >
+              <UserIcon className="h-4 w-4 shrink-0 text-primary" />
+              <span className="max-w-[8rem] truncate font-body text-body-sm font-medium text-on-surface">
                 {auth.session.username}
               </span>
               <span
                 aria-label={`Tiempo restante de sesión: ${formatCountdown(auth.remainingSeconds)}`}
-                className={`font-mono-tabular rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
+                className={`font-mono-tabular inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-mono-sm ${
                   expiringSoon
-                    ? 'border border-amber-500/40 bg-amber-500/15 text-amber-200'
-                    : 'border border-cyan-500/30 bg-cyan-500/10 text-cyan-200'
+                    ? 'bg-warning-container text-on-warning-container'
+                    : 'bg-secondary-container text-on-secondary-container'
                 }`}
               >
+                {expiringSoon && <ClockIcon className="h-3 w-3 shrink-0" />}
                 {formatCountdown(auth.remainingSeconds)}
               </span>
             </div>
@@ -129,50 +176,46 @@ function AppShell() {
             <button
               type="button"
               onClick={() => auth.logout('Cerraste sesión correctamente.')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-[#0d1421] px-3 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-slate-700 hover:bg-slate-900 hover:text-slate-100"
+              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-4 py-2 font-label text-label-lg text-primary transition-colors duration-150 hover:border-primary hover:bg-surface-container-low cursor-pointer"
             >
-              <LogoutIcon className="h-3.5 w-3.5" />
-              Salir
+              <LogoutIcon className="h-4 w-4" />
+              <span>Salir</span>
             </button>
           </div>
         </div>
       </header>
 
-      <main id="main-content" className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
+      <main
+        id="main-content"
+        className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6"
+      >
         {/* Pestañas principales */}
-        <nav aria-label="Secciones de la aplicación" className="mb-6">
+        <nav aria-label="Módulos principales">
           <div
             role="tablist"
-            className="inline-flex w-full flex-col gap-1 rounded-2xl border border-slate-800/90 bg-[#0b111d]/90 p-1.5 sm:w-auto sm:flex-row"
+            aria-label="Módulos de cálculo"
+            className="inline-flex w-full flex-col gap-1 rounded-lg border border-outline-variant bg-surface-container-lowest p-1 shadow-card sm:w-auto sm:flex-row"
           >
-            {(
-              [
-                {
-                  id: 'qr',
-                  label: 'Factorización QR y rotación',
-                  caption: 'Go -> Node',
-                  Icon: MatrixGridIcon,
-                },
-                {
-                  id: 'statistics',
-                  label: 'Estadísticas de cualquier matriz',
-                  caption: 'Node directo',
-                  Icon: ChartBarIcon,
-                },
-              ] as const
-            ).map(({ id, label, caption, Icon }) => {
+            {MODULE_TABS.map(({ id, label, Icon }, index) => {
               const selected = activeTab === id;
               return (
                 <button
                   key={id}
+                  ref={(el) => {
+                    tabRefs.current[id] = el;
+                  }}
                   id={`tab-${id}`}
                   role="tab"
                   type="button"
                   aria-selected={selected}
                   aria-controls={`panel-${id}`}
+                  tabIndex={selected ? 0 : -1}
                   onClick={() => setActiveTab(id)}
-                  className={`relative inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors ${
-                    selected ? 'text-slate-950' : 'text-slate-300 hover:text-slate-100'
+                  onKeyDown={(event) => handleTabKeyDown(event, index)}
+                  className={`relative inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 font-label text-label-lg transition-colors duration-150 cursor-pointer ${
+                    selected
+                      ? 'text-on-primary'
+                      : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'
                   }`}
                 >
                   {selected && (
@@ -181,21 +224,14 @@ function AppShell() {
                       transition={
                         reducedMotion
                           ? { duration: 0 }
-                          : { type: 'spring', stiffness: 360, damping: 32 }
+                          : { type: 'spring', stiffness: 380, damping: 34 }
                       }
-                      className="absolute inset-0 rounded-xl bg-cyan-400 shadow-md shadow-cyan-500/20"
+                      className="absolute inset-0 rounded-md bg-primary shadow-card"
                     />
                   )}
                   <span className="relative z-10 inline-flex items-center gap-2">
-                    <Icon className="h-4 w-4" />
+                    <Icon className="h-4 w-4 shrink-0" />
                     <span>{label}</span>
-                    <span
-                      className={`font-mono-tabular rounded px-1.5 py-0.5 text-[11px] ${
-                        selected ? 'bg-slate-950/15 text-slate-900' : 'bg-slate-800 text-slate-400'
-                      }`}
-                    >
-                      {caption}
-                    </span>
                   </span>
                 </button>
               );
@@ -203,7 +239,7 @@ function AppShell() {
           </div>
         </nav>
 
-        {/* Contenido de la pestaña activa */}
+        {/* Contenido del módulo activo */}
         <AnimatePresence mode="wait">
           {activeTab === 'qr' ? (
             <motion.div
@@ -214,7 +250,7 @@ function AppShell() {
               initial={reducedMotion ? false : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
-              transition={reducedMotion ? { duration: 0 } : { duration: 0.18, ease: 'easeOut' }}
+              transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
             >
               <MatrixWorkspace
                 token={auth.session.accessToken}
@@ -235,7 +271,7 @@ function AppShell() {
               initial={reducedMotion ? false : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
-              transition={reducedMotion ? { duration: 0 } : { duration: 0.18, ease: 'easeOut' }}
+              transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
             >
               <DirectStatisticsPanel
                 token={auth.session.accessToken}
@@ -249,23 +285,13 @@ function AppShell() {
             </motion.div>
           )}
         </AnimatePresence>
-
-        {/* Pie técnico discreto con endpoints configurados */}
-        <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-4 text-xs text-slate-500">
-          <span>Reto técnico Interseguro: QR por Givens y estadísticas en una pasada.</span>
-          <div className="flex flex-wrap items-center gap-4">
-            <span>
-              Go: <code className="font-mono-tabular text-slate-400">{API_CONFIG.matrixApiUrl}</code>
-            </span>
-            <span>
-              Node:{' '}
-              <code className="font-mono-tabular text-slate-400">
-                {API_CONFIG.statisticsApiUrl}
-              </code>
-            </span>
-          </div>
-        </footer>
       </main>
+
+      <footer className="mt-8 border-t border-outline-variant/60 px-4 py-4 text-center sm:px-6">
+        <span className="font-body text-body-sm text-on-surface-variant">
+          Interseguro · Analítica matricial
+        </span>
+      </footer>
     </div>
   );
 }

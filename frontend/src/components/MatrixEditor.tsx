@@ -1,4 +1,4 @@
-import { useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   createZeroGrid,
@@ -10,7 +10,7 @@ import {
   PRESET_MATRICES,
   resizeGrid,
 } from '../utils/matrix';
-import { ClipboardIcon } from './Icons';
+import { ClipboardIcon, CopyIcon, MinusIcon, PlusIcon, ResetIcon } from './Icons';
 
 interface MatrixEditorProps {
   grid: string[][];
@@ -20,6 +20,8 @@ interface MatrixEditorProps {
   showPresets?: boolean;
   compact?: boolean;
   invalidKeys?: ReadonlySet<string>;
+  headerLeading?: ReactNode;
+  extraActions?: ReactNode;
 }
 
 const DIMENSION_OPTIONS = Array.from(
@@ -27,9 +29,23 @@ const DIMENSION_OPTIONS = Array.from(
   (_, index) => MIN_MATRIX_DIM + index,
 );
 
+function matchesPreset(grid: string[][], presetValues: number[][]): boolean {
+  if (grid.length !== presetValues.length) return false;
+  for (let r = 0; r < presetValues.length; r++) {
+    if (grid[r]?.length !== presetValues[r].length) return false;
+    for (let c = 0; c < presetValues[r].length; c++) {
+      const parsed = Number(grid[r][c].trim());
+      if (!Number.isFinite(parsed) || parsed !== presetValues[r][c]) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 /**
  * Editor interactivo de matrices (1 a 10 por lado) con navegación por teclado,
- * pegado de JSON (en panel o directo sobre una celda) y ejemplos precargados.
+ * pegado o copiado en JSON y ejemplos precargados en tema claro corporativo.
  */
 export function MatrixEditor({
   grid,
@@ -39,6 +55,8 @@ export function MatrixEditor({
   showPresets = false,
   compact = false,
   invalidKeys,
+  headerLeading,
+  extraActions,
 }: MatrixEditorProps) {
   const reducedMotion = useReducedMotion();
   const inputRefs = useRef<Map<string, HTMLInputElement>>(new Map());
@@ -139,7 +157,7 @@ export function MatrixEditor({
       onChange(matrixToGrid(parsed.values));
       setPasteError(null);
       setStatusMessage(
-        `Matriz JSON pegada (${parsed.values.length}x${parsed.values[0].length}).`,
+        `Matriz pegada (${parsed.values.length}×${parsed.values[0].length}).`,
       );
     }
   }
@@ -155,14 +173,14 @@ export function MatrixEditor({
     setPasteOpen(false);
     setPasteText('');
     setStatusMessage(
-      `Matriz cargada desde JSON (${parsed.values.length}x${parsed.values[0].length}).`,
+      `Matriz cargada (${parsed.values.length}×${parsed.values[0].length}).`,
     );
   }
 
   async function handleCopyJson() {
     const parsed = parseGrid(grid);
     if (!parsed.ok) {
-      setStatusMessage('Corrige las celdas inválidas antes de copiar JSON.');
+      setStatusMessage('Corrige las celdas marcadas antes de copiar.');
       return;
     }
     try {
@@ -179,96 +197,21 @@ export function MatrixEditor({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          {!compact && <h2 className="text-base font-semibold text-slate-100">{title}</h2>}
-          <span className="font-mono-tabular rounded-md border border-slate-700/80 bg-slate-900/90 px-2 py-0.5 text-xs text-cyan-300">
-            {rows}x{cols}
+    <div className="flex flex-col gap-4">
+      {/* Cabecera: título o nombre, dimensiones y utilidades compactas */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          {headerLeading ?? (
+            !compact && (
+              <h2 className="font-headline text-headline-md text-on-surface">{title}</h2>
+            )
+          )}
+          <span className="font-mono-tabular rounded-full bg-secondary-container px-2.5 py-0.5 text-mono-sm text-on-secondary-container">
+            {rows}×{cols}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Selector de filas */}
-          <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-[#080d16] p-1">
-            <label
-              htmlFor={`${idPrefix}-rows`}
-              className="px-1.5 text-xs font-medium text-slate-400"
-            >
-              Filas
-            </label>
-            <button
-              type="button"
-              onClick={() => handleDimensionChange(rows - 1, cols)}
-              disabled={rows <= MIN_MATRIX_DIM}
-              aria-label="Reducir filas"
-              className="flex h-6 w-6 items-center justify-center rounded-md text-sm text-slate-300 transition-colors hover:bg-slate-800 hover:text-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              -
-            </button>
-            <select
-              id={`${idPrefix}-rows`}
-              value={rows}
-              onChange={(event) => handleDimensionChange(Number(event.target.value), cols)}
-              className="font-mono-tabular rounded-md bg-slate-900 px-1.5 py-0.5 text-xs font-medium text-slate-100"
-            >
-              {DIMENSION_OPTIONS.map((dim) => (
-                <option key={dim} value={dim}>
-                  {dim}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => handleDimensionChange(rows + 1, cols)}
-              disabled={rows >= MAX_MATRIX_DIM}
-              aria-label="Aumentar filas"
-              className="flex h-6 w-6 items-center justify-center rounded-md text-sm text-slate-300 transition-colors hover:bg-slate-800 hover:text-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              +
-            </button>
-          </div>
-
-          {/* Selector de columnas */}
-          <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-[#080d16] p-1">
-            <label
-              htmlFor={`${idPrefix}-cols`}
-              className="px-1.5 text-xs font-medium text-slate-400"
-            >
-              Cols
-            </label>
-            <button
-              type="button"
-              onClick={() => handleDimensionChange(rows, cols - 1)}
-              disabled={cols <= MIN_MATRIX_DIM}
-              aria-label="Reducir columnas"
-              className="flex h-6 w-6 items-center justify-center rounded-md text-sm text-slate-300 transition-colors hover:bg-slate-800 hover:text-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              -
-            </button>
-            <select
-              id={`${idPrefix}-cols`}
-              value={cols}
-              onChange={(event) => handleDimensionChange(rows, Number(event.target.value))}
-              className="font-mono-tabular rounded-md bg-slate-900 px-1.5 py-0.5 text-xs font-medium text-slate-100"
-            >
-              {DIMENSION_OPTIONS.map((dim) => (
-                <option key={dim} value={dim}>
-                  {dim}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => handleDimensionChange(rows, cols + 1)}
-              disabled={cols >= MAX_MATRIX_DIM}
-              aria-label="Aumentar columnas"
-              className="flex h-6 w-6 items-center justify-center rounded-md text-sm text-slate-300 transition-colors hover:bg-slate-800 hover:text-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              +
-            </button>
-          </div>
-
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => {
@@ -276,57 +219,155 @@ export function MatrixEditor({
               setPasteError(null);
             }}
             aria-expanded={pasteOpen}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/90 bg-slate-900/90 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-cyan-500/50 hover:text-cyan-200"
+            title="Pegar JSON"
+            aria-label={`Pegar JSON en ${title}`}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors duration-150 cursor-pointer ${
+              pasteOpen
+                ? 'border-primary bg-primary text-on-primary'
+                : 'border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-primary hover:text-primary'
+            }`}
           >
-            <ClipboardIcon className="h-3.5 w-3.5" />
-            Pegar JSON
+            <ClipboardIcon className="h-4 w-4" />
           </button>
 
           <button
             type="button"
             onClick={handleCopyJson}
-            className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-slate-700 hover:text-slate-100"
+            title="Copiar JSON"
+            aria-label={`Copiar JSON de ${title}`}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-on-surface-variant transition-colors duration-150 hover:border-primary hover:text-primary cursor-pointer"
           >
-            Copiar JSON
+            <CopyIcon className="h-4 w-4" />
           </button>
 
           <button
             type="button"
             onClick={handleClearZeros}
-            className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-slate-700 hover:text-slate-100"
+            title="Reiniciar a ceros"
+            aria-label={`Reiniciar ${title} a ceros`}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-on-surface-variant transition-colors duration-150 hover:border-error hover:text-error cursor-pointer"
           >
-            Ceros
+            <ResetIcon className="h-4 w-4" />
+          </button>
+
+          {extraActions}
+        </div>
+      </div>
+
+      {/* Controles de filas y columnas */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="inline-flex items-center gap-1 rounded-input border border-outline-variant bg-surface-container-low px-2 py-1">
+          <label
+            htmlFor={`${idPrefix}-rows`}
+            className="pr-1 font-label text-label-sm text-on-surface-variant"
+          >
+            Filas
+          </label>
+          <button
+            type="button"
+            onClick={() => handleDimensionChange(rows - 1, cols)}
+            disabled={rows <= MIN_MATRIX_DIM}
+            aria-label={`Disminuir filas de ${title}`}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-on-surface transition-colors hover:bg-surface-container disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+          >
+            <MinusIcon className="h-3.5 w-3.5" />
+          </button>
+          <select
+            id={`${idPrefix}-rows`}
+            value={rows}
+            onChange={(event) => handleDimensionChange(Number(event.target.value), cols)}
+            className="font-mono-tabular rounded-sm bg-transparent px-1 py-0.5 text-center text-mono-md text-on-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+          >
+            {DIMENSION_OPTIONS.map((dim) => (
+              <option key={dim} value={dim}>
+                {dim}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => handleDimensionChange(rows + 1, cols)}
+            disabled={rows >= MAX_MATRIX_DIM}
+            aria-label={`Aumentar filas de ${title}`}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-on-surface transition-colors hover:bg-surface-container disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+          >
+            <PlusIcon className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <div className="inline-flex items-center gap-1 rounded-input border border-outline-variant bg-surface-container-low px-2 py-1">
+          <label
+            htmlFor={`${idPrefix}-cols`}
+            className="pr-1 font-label text-label-sm text-on-surface-variant"
+          >
+            Cols
+          </label>
+          <button
+            type="button"
+            onClick={() => handleDimensionChange(rows, cols - 1)}
+            disabled={cols <= MIN_MATRIX_DIM}
+            aria-label={`Disminuir columnas de ${title}`}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-on-surface transition-colors hover:bg-surface-container disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+          >
+            <MinusIcon className="h-3.5 w-3.5" />
+          </button>
+          <select
+            id={`${idPrefix}-cols`}
+            value={cols}
+            onChange={(event) => handleDimensionChange(rows, Number(event.target.value))}
+            className="font-mono-tabular rounded-sm bg-transparent px-1 py-0.5 text-center text-mono-md text-on-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+          >
+            {DIMENSION_OPTIONS.map((dim) => (
+              <option key={dim} value={dim}>
+                {dim}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => handleDimensionChange(rows, cols + 1)}
+            disabled={cols >= MAX_MATRIX_DIM}
+            aria-label={`Aumentar columnas de ${title}`}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-on-surface transition-colors hover:bg-surface-container disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+          >
+            <PlusIcon className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
+      {/* Ejemplos rápidos */}
       {showPresets && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-            Ejemplos:
-          </span>
-          {PRESET_MATRICES.map((preset) => (
-            <motion.button
-              key={preset.id}
-              type="button"
-              onClick={() => {
-                onChange(matrixToGrid(preset.values));
-                setPasteError(null);
-                setStatusMessage(`Ejemplo "${preset.label}" (${preset.shape}) cargado.`);
-              }}
-              title={preset.description}
-              whileTap={reducedMotion ? undefined : { scale: 0.97 }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0b1220] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-cyan-500/50 hover:bg-cyan-950/30 hover:text-cyan-100"
-            >
-              <span>{preset.label}</span>
-              <span className="font-mono-tabular rounded bg-slate-800/90 px-1.5 py-0.5 text-[11px] text-slate-400">
-                {preset.shape}
-              </span>
-            </motion.button>
-          ))}
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Ejemplos rápidos">
+          {PRESET_MATRICES.map((preset) => {
+            const active = matchesPreset(grid, preset.values);
+            const displayLabel = preset.id === 'diagonal' ? 'Diagonal' : preset.label;
+            const displayShape = preset.shape.replace('x', '×');
+            return (
+              <motion.button
+                key={preset.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  onChange(matrixToGrid(preset.values));
+                  setPasteError(null);
+                  setStatusMessage(`Ejemplo ${displayLabel} ${displayShape} cargado.`);
+                }}
+                whileTap={reducedMotion ? undefined : { scale: 0.97 }}
+                className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 font-label text-label-sm transition-colors duration-150 cursor-pointer ${
+                  active
+                    ? 'border-secondary bg-secondary-container text-on-secondary-container'
+                    : 'border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-primary hover:text-on-surface'
+                }`}
+              >
+                <span>{displayLabel}</span>
+                <span className="font-mono-tabular opacity-85">{displayShape}</span>
+              </motion.button>
+            );
+          })}
         </div>
       )}
 
+      {/* Panel desplegable para pegar JSON */}
       <AnimatePresence>
         {pasteOpen && (
           <motion.div
@@ -337,12 +378,12 @@ export function MatrixEditor({
             transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
             className="overflow-hidden"
           >
-            <div className="rounded-xl border border-slate-700/80 bg-[#080d16] p-3.5">
+            <div className="rounded-md border border-outline-variant bg-surface-container-low p-3.5">
               <label
                 htmlFor={`${idPrefix}-paste-textarea`}
-                className="block text-xs font-medium text-slate-300"
+                className="block font-label text-label-md text-on-surface"
               >
-                Pega un array de arrays en JSON (o un objeto con la clave matrix)
+                Pega una matriz en formato JSON
               </label>
               <textarea
                 id={`${idPrefix}-paste-textarea`}
@@ -350,10 +391,10 @@ export function MatrixEditor({
                 value={pasteText}
                 onChange={(event) => setPasteText(event.target.value)}
                 placeholder="[[12, -51, 4], [6, 167, -68], [-4, 24, -41]]"
-                className="font-mono-tabular mt-2 w-full rounded-lg border border-slate-700/80 bg-[#050911] p-2.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-400"
+                className="font-mono-tabular mt-2 w-full rounded-input border border-outline-variant bg-surface-container-lowest p-2.5 text-mono-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               />
               {pasteError && (
-                <p role="alert" className="mt-1.5 text-xs text-rose-300">
+                <p role="alert" className="mt-1.5 font-body text-body-sm text-error">
                   {pasteError}
                 </p>
               )}
@@ -364,14 +405,14 @@ export function MatrixEditor({
                     setPasteOpen(false);
                     setPasteError(null);
                   }}
-                  className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800"
+                  className="rounded-full border border-outline-variant bg-surface-container-lowest px-3.5 py-1.5 font-label text-label-md text-on-surface-variant transition-colors hover:border-outline hover:text-on-surface cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="button"
                   onClick={handleApplyPasteJson}
-                  className="rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-300"
+                  className="rounded-full bg-primary px-3.5 py-1.5 font-label text-label-md text-on-primary transition-colors hover:bg-primary-container cursor-pointer"
                 >
                   Aplicar JSON
                 </button>
@@ -381,19 +422,19 @@ export function MatrixEditor({
         )}
       </AnimatePresence>
 
-      {/* Grilla de celdas con corchetes matemáticos y transición de layout */}
-      <div className="overflow-x-auto pb-1">
+      {/* Grilla de celdas con corchetes matriciales */}
+      <div className="overflow-x-auto rounded-md border border-outline-variant bg-surface-container-low p-3 sm:p-4">
         <motion.div
           layout={reducedMotion ? false : true}
-          transition={reducedMotion ? { duration: 0 } : { duration: 0.22, ease: 'easeOut' }}
-          className="matrix-brackets bg-[#080d16]/70"
+          transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+          className="matrix-brackets min-w-full"
         >
           <div
             role="grid"
-            aria-label={title}
-            className="grid gap-1.5"
+            aria-label={`Celdas de ${title}`}
+            className="grid gap-2"
             style={{
-              gridTemplateColumns: `repeat(${cols}, minmax(${compact ? '4.1rem' : '4.5rem'}, 1fr))`,
+              gridTemplateColumns: `repeat(${cols}, minmax(${compact ? '3.75rem' : '4rem'}, 1fr))`,
             }}
           >
             {grid.map((row, rowIdx) =>
@@ -404,9 +445,9 @@ export function MatrixEditor({
                   <motion.div
                     key={cellKey}
                     layout={reducedMotion ? false : 'position'}
-                    initial={reducedMotion ? false : { opacity: 0, scale: 0.94 }}
+                    initial={reducedMotion ? false : { opacity: 0, scale: 0.96 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    transition={reducedMotion ? { duration: 0 } : { duration: 0.16 }}
+                    transition={reducedMotion ? { duration: 0 } : { duration: 0.14 }}
                   >
                     <input
                       ref={(el) => {
@@ -425,10 +466,10 @@ export function MatrixEditor({
                       onKeyDown={(event) => handleCellKeyDown(event, rowIdx, colIdx)}
                       onPaste={handleCellPaste}
                       onFocus={(event) => event.currentTarget.select()}
-                      className={`font-mono-tabular w-full rounded-lg border px-2 py-1.5 text-right text-sm transition-colors ${
+                      className={`font-mono-tabular w-full rounded-input border px-2.5 py-2 text-right text-mono-md transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                         isInvalid
-                          ? 'border-rose-500 bg-rose-950/40 text-rose-100'
-                          : 'border-slate-700/80 bg-[#0c1423] text-slate-100 hover:border-slate-600 focus:border-cyan-400 focus:bg-[#101c30]'
+                          ? 'border-error bg-error-container/50 text-on-error-container ring-1 ring-error/30'
+                          : 'border-outline-variant bg-surface-container-lowest text-on-surface hover:border-outline focus:border-primary focus:ring-2 focus:ring-primary/20'
                       }`}
                     />
                   </motion.div>
@@ -439,10 +480,11 @@ export function MatrixEditor({
         </motion.div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-        <span>Usa flechas, Enter o Tab para moverte entre celdas; puedes pegar JSON directo.</span>
+      {/* Línea breve de ayuda y estado de portapapeles */}
+      <div className="flex flex-wrap items-center justify-between gap-2 font-body text-body-sm text-on-surface-variant">
+        <span>Usa flechas, Enter o Tab entre celdas; puedes pegar JSON directo.</span>
         {statusMessage && (
-          <span role="status" aria-live="polite" className="text-cyan-300">
+          <span role="status" aria-live="polite" className="font-medium text-secondary">
             {statusMessage}
           </span>
         )}

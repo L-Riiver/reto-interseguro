@@ -103,7 +103,7 @@ export function useAuth(): UseAuthResult {
   const handleUnauthorized = useCallback(() => {
     persistSession(null);
     setSession(null);
-    setNotice('La sesión expiró o el token fue rechazado (401). Vuelve a iniciar sesión.');
+    setNotice('Tu sesión expiró. Inicia sesión nuevamente.');
   }, []);
 
   const clearNotice = useCallback(() => {

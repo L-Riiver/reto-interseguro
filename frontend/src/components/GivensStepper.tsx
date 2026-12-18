@@ -3,7 +3,13 @@ import { motion, useReducedMotion } from 'motion/react';
 import type { GivensRotationStep } from '../api/types';
 import { formatFullPrecision, formatMatrixNumber, isExactZero } from '../utils/matrix';
 import { GivensUnitCircle } from './GivensUnitCircle';
-import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon } from './Icons';
+import {
+  CheckCircleIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  PauseIcon,
+  PlayIcon,
+} from './Icons';
 
 interface GivensStepperProps {
   rotations: GivensRotationStep[];
@@ -12,15 +18,14 @@ interface GivensStepperProps {
 }
 
 const SPEED_OPTIONS = [
-  { label: 'Rápida (1.0 s)', ms: 1000 },
-  { label: 'Normal (1.8 s)', ms: 1800 },
-  { label: 'Lenta (2.8 s)', ms: 2800 },
+  { label: 'Rápida', ms: 1000 },
+  { label: 'Normal', ms: 1800 },
+  { label: 'Lenta', ms: 2800 },
 ] as const;
 
 /**
- * Recorrido interactivo paso a paso de las rotaciones de Givens.
- * Permite avanzar, retroceder, controlar por teclado y reproducir automáticamente,
- * resaltando las filas pivotRow y targetRow y animando el elemento anulado hasta 0.
+ * Recorrido interactivo paso a paso de las rotaciones de Givens en tema claro.
+ * Permite navegar manualmente o reproducir cada rotación junto al círculo unitario.
  */
 export function GivensStepper({ rotations, initialMatrix, decimals }: GivensStepperProps) {
   const reducedMotion = useReducedMotion();
@@ -55,23 +60,21 @@ export function GivensStepper({ rotations, initialMatrix, decimals }: GivensStep
 
   if (totalSteps === 0) {
     return (
-      <section
-        aria-label="Paso a paso de rotaciones de Givens"
-        className="rounded-2xl border border-slate-800/90 bg-[#0d1421]/90 p-5"
+      <article
+        aria-label="Paso a paso de rotaciones"
+        className="flex flex-col gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest p-5 shadow-card"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-100">
-            Paso a paso de rotaciones de Givens
-          </h3>
-          <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
-            0 rotaciones
+          <h3 className="font-title text-title-md text-on-surface">Paso a paso</h3>
+          <span className="inline-flex items-center gap-1 rounded-full bg-success-container px-3 py-1 font-label text-label-sm text-on-success-container">
+            <CheckCircleIcon className="h-3.5 w-3.5" />
+            <span>0 rotaciones</span>
           </span>
         </div>
-        <p className="mt-2 text-sm text-slate-300">
-          La matriz de entrada ya era triangular superior: no había elementos distintos de cero bajo
-          la diagonal, por lo que Givens no necesitó aplicar rotaciones.
+        <p className="font-body text-body-md text-on-surface-variant">
+          La matriz ya es triangular superior y no requirió rotaciones para completarse.
         </p>
-      </section>
+      </article>
     );
   }
 
@@ -127,153 +130,158 @@ export function GivensStepper({ rotations, initialMatrix, decimals }: GivensStep
   }
 
   return (
-    <section
+    <div
+      role="group"
       aria-label="Paso a paso de rotaciones de Givens"
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className="rounded-2xl border border-slate-800/90 bg-[#0d1421]/90 p-5 shadow-lg shadow-black/25 focus-visible:outline-2 focus-visible:outline-cyan-400"
+      className="flex flex-col gap-4 rounded-lg focus-visible:outline-2 focus-visible:outline-primary"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800/80 pb-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-semibold text-slate-100">
-              Paso a paso de rotaciones de Givens
-            </h3>
-            <span className="font-mono-tabular rounded-md border border-cyan-500/35 bg-cyan-500/15 px-2 py-0.5 text-xs font-medium text-cyan-200">
-              Paso {safeIndex + 1} de {totalSteps}
+      {/* Barra de reproducción y progreso */}
+      <article className="flex flex-col gap-3 rounded-lg border border-outline-variant bg-surface-container-lowest p-4 shadow-card">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-body text-body-sm text-on-surface-variant" aria-live="polite">
+            Gira fila pivote{' '}
+            <strong className="font-mono-tabular text-secondary">
+              F{currentStep.pivotRow + 1}
+            </strong>{' '}
+            y fila objetivo{' '}
+            <strong className="font-mono-tabular text-warning">
+              F{currentStep.targetRow + 1}
+            </strong>{' '}
+            para llevar{' '}
+            <strong className="font-mono-tabular text-success">
+              {formatMatrixNumber(previousValue, decimals)}
+            </strong>{' '}
+            a 0.
+          </p>
+
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="givens-speed"
+              className="font-label text-label-sm text-on-surface-variant"
+            >
+              Velocidad
+            </label>
+            <select
+              id="givens-speed"
+              value={speedMs}
+              onChange={(event) => setSpeedMs(Number(event.target.value))}
+              className="rounded-full border border-outline-variant bg-surface-container-low px-3 py-1 font-label text-label-sm text-on-surface focus:border-primary focus:outline-none cursor-pointer"
+            >
+              {SPEED_OPTIONS.map((option) => (
+                <option key={option.ms} value={option.ms}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1.5">
+            <motion.button
+              type="button"
+              onClick={goPrev}
+              disabled={safeIndex === 0}
+              whileTap={reducedMotion ? undefined : { scale: 0.96 }}
+              aria-label="Rotación anterior"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-on-surface transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+            >
+              <ChevronLeftIcon className="h-4 w-4" />
+            </motion.button>
+
+            <motion.button
+              type="button"
+              onClick={togglePlay}
+              disabled={totalSteps <= 1}
+              whileTap={reducedMotion ? undefined : { scale: 0.97 }}
+              className="inline-flex min-h-9 min-w-[7rem] items-center justify-center gap-1.5 rounded-full bg-primary px-4 py-1.5 font-label text-label-md text-on-primary shadow-card transition-colors hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+            >
+              {isPlaying ? (
+                <>
+                  <PauseIcon className="h-3.5 w-3.5" />
+                  <span>Pausar</span>
+                </>
+              ) : (
+                <>
+                  <PlayIcon className="h-3.5 w-3.5" />
+                  <span>{safeIndex >= totalSteps - 1 ? 'Repetir' : 'Reproducir'}</span>
+                </>
+              )}
+            </motion.button>
+
+            <motion.button
+              type="button"
+              onClick={goNext}
+              disabled={safeIndex >= totalSteps - 1}
+              whileTap={reducedMotion ? undefined : { scale: 0.96 }}
+              aria-label="Siguiente rotación"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-on-surface transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+            >
+              <ChevronRightIcon className="h-4 w-4" />
+            </motion.button>
+          </div>
+
+          <div className="flex min-w-[150px] flex-1 items-center gap-2.5">
+            <label htmlFor="givens-step-range" className="sr-only">
+              Seleccionar rotación
+            </label>
+            <input
+              id="givens-step-range"
+              type="range"
+              min={0}
+              max={totalSteps - 1}
+              value={safeIndex}
+              onChange={(event) => {
+                setIsPlaying(false);
+                setStepIndex(Number(event.target.value));
+              }}
+              className="h-1.5 w-full cursor-pointer accent-primary"
+            />
+            <span className="font-mono-tabular shrink-0 rounded-full bg-surface-container px-2.5 py-0.5 text-mono-sm text-on-surface">
+              {safeIndex + 1} / {totalSteps}
             </span>
           </div>
-          <p className="mt-1 text-xs text-slate-400" aria-live="polite">
-            Gira fila pivote{' '}
-            <strong className="font-mono-tabular text-sky-300">F{currentStep.pivotRow}</strong> y
-            fila objetivo{' '}
-            <strong className="font-mono-tabular text-amber-300">F{currentStep.targetRow}</strong>{' '}
-            para anular{' '}
-            <strong className="font-mono-tabular text-emerald-300">
-              R[{currentStep.targetRow}, {currentStep.column}]
-            </strong>{' '}
-            ({formatMatrixNumber(previousValue, decimals)} a 0).
-          </p>
         </div>
-
-        <div className="flex items-center gap-2">
-          <label htmlFor="givens-speed" className="text-xs text-slate-400">
-            Velocidad
-          </label>
-          <select
-            id="givens-speed"
-            value={speedMs}
-            onChange={(event) => setSpeedMs(Number(event.target.value))}
-            className="rounded-lg border border-slate-700 bg-[#080d16] px-2.5 py-1 text-xs text-slate-200"
-          >
-            {SPEED_OPTIONS.map((option) => (
-              <option key={option.ms} value={option.ms}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      {/* Controles de reproducción */}
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-1.5">
-          <motion.button
-            type="button"
-            onClick={goPrev}
-            disabled={safeIndex === 0}
-            whileTap={reducedMotion ? undefined : { scale: 0.96 }}
-            aria-label="Paso anterior"
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-700/90 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-cyan-500/50 hover:text-cyan-100 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <ChevronLeftIcon className="h-3.5 w-3.5" />
-            Anterior
-          </motion.button>
-
-          <motion.button
-            type="button"
-            onClick={togglePlay}
-            disabled={totalSteps <= 1}
-            whileTap={reducedMotion ? undefined : { scale: 0.96 }}
-            className="inline-flex min-w-[7.2rem] items-center justify-center gap-1.5 rounded-lg bg-cyan-400 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {isPlaying ? (
-              <>
-                <PauseIcon className="h-3.5 w-3.5" />
-                Pausar
-              </>
-            ) : (
-              <>
-                <PlayIcon className="h-3.5 w-3.5" />
-                {safeIndex >= totalSteps - 1 ? 'Repetir' : 'Reproducir'}
-              </>
-            )}
-          </motion.button>
-
-          <motion.button
-            type="button"
-            onClick={goNext}
-            disabled={safeIndex >= totalSteps - 1}
-            whileTap={reducedMotion ? undefined : { scale: 0.96 }}
-            aria-label="Paso siguiente"
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-700/90 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-cyan-500/50 hover:text-cyan-100 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Siguiente
-            <ChevronRightIcon className="h-3.5 w-3.5" />
-          </motion.button>
-        </div>
-
-        <div className="flex min-w-[160px] flex-1 items-center gap-2.5">
-          <label htmlFor="givens-step-range" className="sr-only">
-            Seleccionar paso de Givens
-          </label>
-          <input
-            id="givens-step-range"
-            type="range"
-            min={0}
-            max={totalSteps - 1}
-            value={safeIndex}
-            onChange={(event) => {
-              setIsPlaying(false);
-              setStepIndex(Number(event.target.value));
-            }}
-            className="h-1.5 w-full cursor-pointer accent-cyan-400"
-          />
-          <span className="font-mono-tabular shrink-0 text-xs text-slate-400">
-            {safeIndex + 1}/{totalSteps}
-          </span>
-        </div>
-      </div>
+      </article>
 
       {/* Matriz R del paso actual + Círculo unitario */}
-      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
-        <div className="flex flex-col justify-between rounded-xl border border-slate-800/90 bg-[#080d16]/85 p-4">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-            <span>Matriz R tras la rotación {safeIndex + 1} (previa a normalizar signos)</span>
-            <span className="text-[11px] text-slate-500">
-              Atajos: flechas izquierda/derecha y Espacio
+      <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-12">
+        <article className="flex flex-col justify-between gap-4 rounded-lg border border-outline-variant bg-surface-container-lowest p-5 shadow-card md:col-span-7">
+          <header className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-title text-title-md text-on-surface">
+              Rotación {safeIndex + 1} sobre columna {currentStep.column + 1}
+            </h3>
+            <span className="font-body text-body-sm text-on-surface-variant">
+              Flechas o Espacio para controlar
             </span>
-          </div>
+          </header>
 
-          <div className="overflow-x-auto pb-1">
+          <div className="overflow-x-auto rounded-md border border-outline-variant bg-surface-container-low p-3">
             <table
-              className="border-separate border-spacing-1"
-              aria-label={`Matriz R en el paso ${safeIndex + 1}`}
+              className="w-full border-separate border-spacing-1.5"
+              aria-label={`Matriz R en la rotación ${safeIndex + 1}`}
             >
               <thead>
                 <tr>
-                  <th scope="col" className="px-1.5 py-1 text-[10px] font-normal text-slate-500">
-                    i / j
+                  <th
+                    scope="col"
+                    className="px-1.5 py-1 text-left font-label text-label-sm text-on-surface-variant"
+                  >
+                    Fila
                   </th>
                   {(currentStep.r[0] ?? []).map((_, colIdx) => (
                     <th
                       key={`col-h-${colIdx}`}
                       scope="col"
-                      className={`font-mono-tabular px-2 py-1 text-right text-[11px] font-medium ${
-                        colIdx === currentStep.column ? 'text-cyan-300' : 'text-slate-500'
+                      className={`font-mono-tabular px-2 py-1 text-right text-mono-sm ${
+                        colIdx === currentStep.column
+                          ? 'font-semibold text-primary'
+                          : 'text-on-surface-variant'
                       }`}
                     >
-                      c{colIdx}
+                      C{colIdx + 1}
                     </th>
                   ))}
                 </tr>
@@ -285,22 +293,19 @@ export function GivensStepper({ rotations, initialMatrix, decimals }: GivensStep
 
                   return (
                     <tr key={`step-r-${rowIdx}`}>
-                      <th
-                        scope="row"
-                        className="whitespace-nowrap pr-2 text-left text-[11px] font-medium"
-                      >
+                      <th scope="row" className="whitespace-nowrap pr-1 text-left">
                         <span
-                          className={`font-mono-tabular inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${
+                          className={`font-mono-tabular inline-flex items-center gap-1 rounded-sm px-2 py-1 text-mono-sm ${
                             isPivot
-                              ? 'border border-sky-500/40 bg-sky-500/15 text-sky-200'
+                              ? 'bg-secondary-container font-semibold text-on-secondary-container'
                               : isTarget
-                                ? 'border border-amber-500/40 bg-amber-500/15 text-amber-200'
-                                : 'text-slate-500'
+                                ? 'bg-warning-container font-semibold text-on-warning-container'
+                                : 'text-on-surface-variant'
                           }`}
                         >
-                          F{rowIdx}
-                          {isPivot && <span className="text-[10px]">P</span>}
-                          {isTarget && <span className="text-[10px]">T</span>}
+                          F{rowIdx + 1}
+                          {isPivot && <span>P</span>}
+                          {isTarget && <span>T</span>}
                         </span>
                       </th>
 
@@ -311,26 +316,30 @@ export function GivensStepper({ rotations, initialMatrix, decimals }: GivensStep
                           rowIdx === currentStep.pivotRow && colIdx === currentStep.column;
                         const isBelowDiagonalZero = rowIdx > colIdx && isExactZero(cell);
 
-                        let cellClass = 'border-slate-800/80 bg-[#0d1626] text-slate-200';
+                        let cellClass =
+                          'border-outline-variant bg-surface-container-lowest text-on-surface';
                         if (isAnnihilated) {
                           cellClass =
-                            'border-emerald-400/70 bg-emerald-950/70 text-emerald-200 ring-1 ring-emerald-400/40';
+                            'border-success bg-success-container font-semibold text-on-success-container ring-1 ring-success/30';
                         } else if (isPivotElement) {
                           cellClass =
-                            'border-sky-400/60 bg-sky-950/60 font-semibold text-sky-100';
+                            'border-secondary bg-secondary-container font-semibold text-on-secondary-container';
                         } else if (isPivot) {
-                          cellClass = 'border-sky-500/30 bg-sky-950/30 text-sky-100';
+                          cellClass =
+                            'border-secondary/45 bg-secondary-container/60 text-on-secondary-container';
                         } else if (isTarget) {
-                          cellClass = 'border-amber-500/30 bg-amber-950/25 text-amber-100';
+                          cellClass =
+                            'border-warning/45 bg-warning-container/70 text-on-warning-container';
                         } else if (isBelowDiagonalZero) {
-                          cellClass = 'border-emerald-500/20 bg-emerald-950/25 text-emerald-300/80';
+                          cellClass =
+                            'border-success/40 bg-success-container/45 text-on-success-container';
                         }
 
                         return (
                           <td key={`step-c-${rowIdx}-${colIdx}`} className="p-0">
                             <div
-                              title={`R[${rowIdx}, ${colIdx}] = ${formatFullPrecision(cell)}`}
-                              className={`font-mono-tabular relative min-w-[4.5rem] overflow-hidden rounded-md border px-2.5 py-1.5 text-right text-xs sm:text-sm ${cellClass}`}
+                              title={`R[${rowIdx + 1}, ${colIdx + 1}] = ${formatFullPrecision(cell)}`}
+                              className={`font-mono-tabular relative min-w-[4.25rem] overflow-hidden rounded-sm border px-2.5 py-2 text-right text-mono-sm ${cellClass}`}
                             >
                               {isAnnihilated ? (
                                 <div className="relative flex items-center justify-end">
@@ -340,8 +349,8 @@ export function GivensStepper({ rotations, initialMatrix, decimals }: GivensStep
                                       aria-hidden="true"
                                       initial={{ opacity: 0.95, scale: 1, y: 0 }}
                                       animate={{ opacity: 0, scale: 0.65, y: -8 }}
-                                      transition={{ duration: 0.45, ease: 'easeOut' }}
-                                      className="pointer-events-none absolute right-0 text-amber-300 line-through"
+                                      transition={{ duration: 0.42, ease: 'easeOut' }}
+                                      className="pointer-events-none absolute right-0 text-warning line-through"
                                     >
                                       {formatMatrixNumber(previousValue, decimals)}
                                     </motion.span>
@@ -357,9 +366,9 @@ export function GivensStepper({ rotations, initialMatrix, decimals }: GivensStep
                                     transition={
                                       reducedMotion
                                         ? { duration: 0 }
-                                        : { duration: 0.35, delay: 0.14, ease: 'easeOut' }
+                                        : { duration: 0.32, delay: 0.12, ease: 'easeOut' }
                                     }
-                                    className="font-semibold text-emerald-300"
+                                    className="font-semibold text-on-success-container"
                                   >
                                     0
                                   </motion.span>
@@ -378,39 +387,41 @@ export function GivensStepper({ rotations, initialMatrix, decimals }: GivensStep
             </table>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-800/70 pt-2.5 text-xs text-slate-400">
+          <footer className="flex flex-wrap items-center gap-4 font-body text-body-sm text-on-surface-variant">
             <span className="inline-flex items-center gap-1.5">
               <span
                 aria-hidden="true"
-                className="h-2.5 w-2.5 rounded-sm border border-sky-400/60 bg-sky-500/25"
+                className="h-3 w-3 rounded-full border border-secondary bg-secondary-container"
               />
-              Fila pivote (P)
+              Pivote (P)
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
                 aria-hidden="true"
-                className="h-2.5 w-2.5 rounded-sm border border-amber-400/60 bg-amber-500/25"
+                className="h-3 w-3 rounded-full border border-warning bg-warning-container"
               />
-              Fila objetivo (T)
+              Objetivo (T)
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
                 aria-hidden="true"
-                className="h-2.5 w-2.5 rounded-sm border border-emerald-400/70 bg-emerald-500/30"
+                className="h-3 w-3 rounded-full border border-success bg-success-container"
               />
-              Elemento anulado a 0
+              Anulado a 0
             </span>
-          </div>
-        </div>
+          </footer>
+        </article>
 
-        <GivensUnitCircle
-          c={currentStep.c}
-          s={currentStep.s}
-          pivotRow={currentStep.pivotRow}
-          targetRow={currentStep.targetRow}
-          column={currentStep.column}
-        />
+        <div className="md:col-span-5">
+          <GivensUnitCircle
+            c={currentStep.c}
+            s={currentStep.s}
+            pivotRow={currentStep.pivotRow}
+            targetRow={currentStep.targetRow}
+            column={currentStep.column}
+          />
+        </div>
       </div>
-    </section>
+    </div>
   );
 }

@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from 'motion/react';
 import type { RotateResponse } from '../api/types';
+import { DownloadIcon } from './Icons';
 import { MatrixTable } from './MatrixTable';
 import { StatisticsCard } from './StatisticsCard';
 
@@ -10,8 +11,8 @@ interface RotateResultsPanelProps {
 }
 
 /**
- * Muestra la matriz tras una rotación geométrica en sentido horario (90, 180 o 270 grados)
- * y sus estadísticas cuando la API las devuelve.
+ * Muestra el resultado de rotar la matriz en sentido horario (90, 180 o 270 grados)
+ * junto a sus estadísticas y la acción para cargarla de vuelta en el editor.
  */
 export function RotateResultsPanel({
   result,
@@ -24,35 +25,36 @@ export function RotateResultsPanel({
   return (
     <motion.div
       key={resultId}
-      initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+      initial={reducedMotion ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
-      transition={reducedMotion ? { duration: 0 } : { duration: 0.24, ease: 'easeOut' }}
+      transition={reducedMotion ? { duration: 0 } : { duration: 0.22, ease: 'easeOut' }}
       aria-live="polite"
-      className="space-y-5"
+      className="flex flex-col gap-4"
     >
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/90 bg-[#0d1421]/90 p-5 shadow-lg shadow-black/25">
+      <article className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-outline-variant bg-surface-container-lowest p-4 shadow-card sm:p-5">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-base font-semibold text-slate-100">
-            Rotación geométrica de {result.degrees}°
+          <h2 className="font-headline text-headline-md text-on-surface">
+            Rotación de {result.degrees}°
           </h2>
-          <span className="rounded-md border border-cyan-500/35 bg-cyan-500/10 px-2 py-0.5 text-xs font-medium text-cyan-200">
+          <span className="rounded-full bg-secondary-container px-2.5 py-0.5 font-label text-label-sm text-on-secondary-container">
             Sentido horario
           </span>
-          <span className="font-mono-tabular rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-xs text-slate-300">
-            {result.dimensions.rows}x{result.dimensions.columns}
+          <span className="font-mono-tabular rounded-full bg-surface-container px-2.5 py-0.5 text-mono-sm text-on-surface-variant">
+            {result.dimensions.rows}×{result.dimensions.columns}
           </span>
         </div>
 
         <motion.button
           type="button"
           onClick={() => onLoadIntoEditor(result.rotated)}
-          whileTap={reducedMotion ? undefined : { scale: 0.97 }}
-          className="rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2 text-xs font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/20"
+          whileTap={reducedMotion ? undefined : { scale: 0.98 }}
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-4 py-2 font-label text-label-md text-primary transition-colors duration-150 hover:border-primary hover:bg-surface-container-low cursor-pointer"
         >
-          Cargar rotada en el editor
+          <DownloadIcon className="h-4 w-4" />
+          <span>Cargar en el editor</span>
         </motion.button>
-      </section>
+      </article>
 
       <MatrixTable
         title={`Matriz rotada (${result.degrees}°)`}
@@ -66,7 +68,6 @@ export function RotateResultsPanel({
         <StatisticsCard
           statistics={result.statistics}
           title="Estadísticas de la matriz rotada"
-          sourceLabel="Go -> Node"
         />
       )}
     </motion.div>

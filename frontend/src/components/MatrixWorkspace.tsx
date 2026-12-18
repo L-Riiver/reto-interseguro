@@ -11,7 +11,7 @@ import {
 import { matrixToGrid, parseGrid } from '../utils/matrix';
 import { ColdStartBanner } from './ColdStartBanner';
 import { ErrorBanner } from './ErrorBanner';
-import { MatrixGridIcon, RotateCwIcon } from './Icons';
+import { CalculatorIcon, MatrixGridIcon, RotateCwIcon, SpinnerIcon } from './Icons';
 import { MatrixEditor } from './MatrixEditor';
 import { QrResultsPanel } from './QrResultsPanel';
 import { RotateResultsPanel } from './RotateResultsPanel';
@@ -34,8 +34,8 @@ interface MatrixWorkspaceProps {
 const ROTATE_DEGREES_OPTIONS: readonly RotateDegrees[] = [90, 180, 270];
 
 /**
- * Espacio principal que consume matrix-api (Go): editor de matriz,
- * factorización QR por Givens (completa o reducida, con pasos) y rotación 90/180/270.
+ * Espacio de trabajo de factorización QR y rotación en dos columnas:
+ * editor y acciones a la izquierda, resultados progresivos a la derecha.
  */
 export function MatrixWorkspace({
   token,
@@ -109,7 +109,7 @@ export function MatrixWorkspace({
         }
         setError(caught);
       } else {
-        setError('Ocurrió un error inesperado al factorizar la matriz.');
+        setError('No pudimos factorizar la matriz. Intenta nuevamente en unos segundos.');
       }
     } finally {
       if (!controller.signal.aborted) {
@@ -151,7 +151,7 @@ export function MatrixWorkspace({
         }
         setError(caught);
       } else {
-        setError('Ocurrió un error inesperado al rotar la matriz.');
+        setError('No pudimos rotar la matriz. Intenta nuevamente en unos segundos.');
       }
     } finally {
       if (!controller.signal.aborted) {
@@ -170,25 +170,25 @@ export function MatrixWorkspace({
   const busy = loadingAction !== null;
 
   return (
-    <div className="space-y-6">
-      {/* Tarjeta del editor y controles de acción */}
-      <section className="rounded-2xl border border-slate-800/90 bg-[#0d1421]/90 p-5 shadow-xl shadow-black/30">
-        <MatrixEditor
-          grid={grid}
-          onChange={handleEditorChange}
-          idPrefix="main-matrix"
-          title="Matriz de entrada A"
-          showPresets
-          invalidKeys={invalidKeys}
-        />
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+      {/* Columna izquierda: editor de matriz A y acciones */}
+      <section className="flex flex-col gap-4 lg:col-span-5" aria-label="Matriz de entrada">
+        <article className="flex flex-col gap-5 rounded-lg border border-outline-variant bg-surface-container-lowest p-5 shadow-card sm:p-6">
+          <MatrixEditor
+            grid={grid}
+            onChange={handleEditorChange}
+            idPrefix="main-matrix"
+            title="Matriz de entrada A"
+            showPresets
+            invalidKeys={invalidKeys}
+          />
 
-        <div className="mt-5 flex flex-col gap-3 border-t border-slate-800/80 pt-5 lg:flex-row lg:items-center lg:justify-between">
-          {/* Acción QR */}
-          <div className="flex flex-wrap items-center gap-2.5">
+          {/* Modo de factorización y rotación secundaria */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div
               role="group"
-              aria-label="Modo de factorización QR"
-              className="inline-flex rounded-xl border border-slate-800 bg-[#080d16] p-1"
+              aria-label="Modo de factorización"
+              className="inline-flex items-center rounded-full border border-outline-variant bg-surface-container p-1"
             >
               {(
                 [
@@ -202,10 +202,10 @@ export function MatrixWorkspace({
                   onClick={() => setQrMode(option.value)}
                   aria-pressed={qrMode === option.value}
                   disabled={busy}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  className={`rounded-full px-3.5 py-1 font-label text-label-sm transition-colors duration-150 disabled:opacity-60 cursor-pointer ${
                     qrMode === option.value
-                      ? 'bg-slate-800 text-cyan-200 shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-primary text-on-primary shadow-card'
+                      : 'text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
                   {option.label}
@@ -213,101 +213,182 @@ export function MatrixWorkspace({
               ))}
             </div>
 
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div
+                role="group"
+                aria-label="Ángulo de rotación"
+                className="inline-flex items-center rounded-full border border-outline-variant bg-surface-container p-1"
+              >
+                {ROTATE_DEGREES_OPTIONS.map((deg) => (
+                  <button
+                    key={deg}
+                    type="button"
+                    onClick={() => setRotateDegrees(deg)}
+                    aria-pressed={rotateDegrees === deg}
+                    disabled={busy}
+                    className={`font-mono-tabular rounded-full px-2.5 py-1 text-mono-sm transition-colors duration-150 disabled:opacity-60 cursor-pointer ${
+                      rotateDegrees === deg
+                        ? 'bg-secondary text-on-secondary'
+                        : 'text-on-surface-variant hover:text-on-surface'
+                    }`}
+                  >
+                    {deg}°
+                  </button>
+                ))}
+              </div>
+
+              <motion.button
+                type="button"
+                onClick={handleRotate}
+                disabled={busy}
+                whileTap={reducedMotion || busy ? undefined : { scale: 0.97 }}
+                title={`Rotar matriz ${rotateDegrees} grados`}
+                aria-label={`Rotar matriz ${rotateDegrees} grados`}
+                className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-3.5 py-1.5 font-label text-label-sm text-primary transition-colors duration-150 hover:border-primary hover:bg-surface-container-low disabled:cursor-not-allowed disabled:opacity-55 cursor-pointer"
+              >
+                {loadingAction === 'rotate' ? (
+                  <SpinnerIcon className="h-4 w-4" />
+                ) : (
+                  <RotateCwIcon className="h-4 w-4" />
+                )}
+                <span>{loadingAction === 'rotate' ? 'Rotando...' : 'Rotar'}</span>
+              </motion.button>
+            </div>
+          </div>
+
+          {/* Acción principal */}
+          <footer className="flex flex-col gap-2 border-t border-outline-variant pt-4">
             <motion.button
               type="button"
               onClick={handleFactorizeQr}
               disabled={busy}
-              whileHover={reducedMotion || busy ? undefined : { y: -1 }}
-              whileTap={reducedMotion || busy ? undefined : { scale: 0.98 }}
-              className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-md shadow-cyan-500/20 transition-colors hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-60"
+              whileTap={reducedMotion || busy ? undefined : { scale: 0.99 }}
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-2.5 font-label text-label-lg text-on-primary shadow-card transition-colors duration-150 hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-65 cursor-pointer"
             >
-              <MatrixGridIcon className="h-4 w-4" />
-              {loadingAction === 'qr' ? 'Factorizando...' : 'Factorizar QR (Givens)'}
+              {loadingAction === 'qr' ? (
+                <>
+                  <SpinnerIcon className="h-4 w-4" />
+                  <span>Factorizando...</span>
+                </>
+              ) : (
+                <>
+                  <CalculatorIcon className="h-4 w-4" />
+                  <span>Factorizar QR</span>
+                </>
+              )}
             </motion.button>
-          </div>
 
-          {/* Acción Rotar */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div
-              role="group"
-              aria-label="Grados de rotación"
-              className="inline-flex rounded-xl border border-slate-800 bg-[#080d16] p-1"
-            >
-              {ROTATE_DEGREES_OPTIONS.map((deg) => (
-                <button
-                  key={deg}
-                  type="button"
-                  onClick={() => setRotateDegrees(deg)}
-                  aria-pressed={rotateDegrees === deg}
-                  disabled={busy}
-                  className={`font-mono-tabular rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    rotateDegrees === deg
-                      ? 'bg-slate-800 text-cyan-200 shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  {deg}°
-                </button>
-              ))}
-            </div>
+            <ColdStartBanner visible={isSlow} message="Preparando el cálculo, un momento..." />
+          </footer>
+        </article>
 
-            <motion.button
-              type="button"
-              onClick={handleRotate}
-              disabled={busy}
-              whileHover={reducedMotion || busy ? undefined : { y: -1 }}
-              whileTap={reducedMotion || busy ? undefined : { scale: 0.98 }}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-slate-100 transition-colors hover:border-cyan-500/50 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <RotateCwIcon className="h-4 w-4 text-cyan-300" />
-              {loadingAction === 'rotate' ? 'Rotando...' : `Rotar ${rotateDegrees}°`}
-            </motion.button>
-          </div>
-        </div>
+        <ErrorBanner error={error} onDismiss={() => setError(null)} />
       </section>
 
-      <ColdStartBanner visible={isSlow} />
-      <ErrorBanner error={error} onDismiss={() => setError(null)} />
+      {/* Columna derecha: resultados */}
+      <section className="flex flex-col gap-4 lg:col-span-7" aria-label="Resultados">
+        <AnimatePresence mode="wait">
+          {busy && result === null && (
+            <motion.div
+              key="workspace-skeleton"
+              initial={reducedMotion ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={reducedMotion ? { duration: 0 } : { duration: 0.16 }}
+              aria-busy="true"
+              aria-label="Calculando resultados"
+              className="flex flex-col gap-4"
+            >
+              <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-4 shadow-card">
+                <div
+                  className={`h-8 w-56 rounded-full bg-surface-container ${
+                    reducedMotion ? '' : 'animate-pulse'
+                  }`}
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-5 shadow-card">
+                  <div
+                    className={`mb-4 h-5 w-28 rounded bg-surface-container ${
+                      reducedMotion ? '' : 'animate-pulse'
+                    }`}
+                  />
+                  <div
+                    className={`h-36 rounded-md bg-surface-container-low ${
+                      reducedMotion ? '' : 'animate-pulse'
+                    }`}
+                  />
+                </div>
+                <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-5 shadow-card">
+                  <div
+                    className={`mb-4 h-5 w-28 rounded bg-surface-container ${
+                      reducedMotion ? '' : 'animate-pulse'
+                    }`}
+                  />
+                  <div
+                    className={`h-36 rounded-md bg-surface-container-low ${
+                      reducedMotion ? '' : 'animate-pulse'
+                    }`}
+                  />
+                </div>
+              </div>
+            </motion.div>
+          )}
 
-      {/* Área de resultados */}
-      <AnimatePresence mode="wait">
-        {result?.kind === 'qr' && (
-          <QrResultsPanel
-            key={result.id}
-            result={result.data}
-            inputMatrix={result.inputMatrix}
-            resultId={result.id}
-          />
-        )}
+          {result?.kind === 'qr' && (
+            <div
+              key={result.id}
+              className={busy ? 'opacity-70 transition-opacity duration-150' : ''}
+            >
+              <QrResultsPanel
+                result={result.data}
+                inputMatrix={result.inputMatrix}
+                resultId={result.id}
+              />
+            </div>
+          )}
 
-        {result?.kind === 'rotate' && (
-          <RotateResultsPanel
-            key={result.id}
-            result={result.data}
-            resultId={result.id}
-            onLoadIntoEditor={handleLoadRotated}
-          />
-        )}
+          {result?.kind === 'rotate' && (
+            <div
+              key={result.id}
+              className={busy ? 'opacity-70 transition-opacity duration-150' : ''}
+            >
+              <RotateResultsPanel
+                result={result.data}
+                resultId={result.id}
+                onLoadIntoEditor={handleLoadRotated}
+              />
+            </div>
+          )}
 
-        {result === null && (
-          <motion.section
-            key="empty-workspace"
-            initial={reducedMotion ? false : { opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={reducedMotion ? { duration: 0 } : { duration: 0.18 }}
-            className="rounded-2xl border border-dashed border-slate-800 bg-[#0a101b]/60 px-6 py-10 text-center"
-          >
-            <p className="text-sm font-medium text-slate-200">
-              Edita la matriz o elige un ejemplo y ejecuta una operación.
-            </p>
-            <p className="mt-1.5 text-xs text-slate-400">
-              Factorizar QR calcula Q y R en Go con rotaciones de Givens, incluye el paso a paso
-              animado y consulta las estadísticas a Node.
-            </p>
-          </motion.section>
-        )}
-      </AnimatePresence>
+          {!busy && result === null && (
+            <motion.article
+              key="empty-workspace"
+              initial={reducedMotion ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={reducedMotion ? { duration: 0 } : { duration: 0.18 }}
+              className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-outline-variant bg-surface-container-lowest/85 px-6 py-14 text-center"
+            >
+              <div
+                className="flex h-12 w-12 items-center justify-center rounded-full bg-secondary-container text-on-secondary-container"
+                aria-hidden="true"
+              >
+                <MatrixGridIcon className="h-6 w-6" />
+              </div>
+              <div className="flex max-w-sm flex-col gap-1">
+                <h3 className="font-headline text-headline-md text-on-surface">
+                  Listo para calcular
+                </h3>
+                <p className="font-body text-body-md text-on-surface-variant">
+                  Edita la matriz o elige un ejemplo rápido y presiona Factorizar QR para ver los
+                  resultados.
+                </p>
+              </div>
+            </motion.article>
+          )}
+        </AnimatePresence>
+      </section>
     </div>
   );
 }

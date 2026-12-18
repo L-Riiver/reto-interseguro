@@ -2,7 +2,7 @@ interface IconProps {
   className?: string;
 }
 
-/** Icono de cuadrícula matricial para cabecera y pestañas. */
+/** Icono de cuadrícula matricial para la marca, cabecera y pestañas. */
 export function MatrixGridIcon({ className = 'h-4 w-4' }: IconProps) {
   return (
     <svg
@@ -25,7 +25,26 @@ export function MatrixGridIcon({ className = 'h-4 w-4' }: IconProps) {
   );
 }
 
-/** Icono de candado para autenticación JWT. */
+/** Icono de usuario para el acceso y el indicador de sesión activa. */
+export function UserIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+    </svg>
+  );
+}
+
+/** Icono de candado para el campo de contraseña. */
 export function LockIcon({ className = 'h-4 w-4' }: IconProps) {
   return (
     <svg
@@ -44,7 +63,67 @@ export function LockIcon({ className = 'h-4 w-4' }: IconProps) {
   );
 }
 
-/** Icono de verificación para checks numéricos y diagonales. */
+/** Icono de ojo visible para mostrar la contraseña. */
+export function EyeIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="2.8" />
+    </svg>
+  );
+}
+
+/** Icono de ojo tachado para ocultar la contraseña. */
+export function EyeOffIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M3 3l18 18" />
+      <path d="M10.6 10.6a2.8 2.8 0 0 0 3.8 3.8" />
+      <path d="M9.9 5.7A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16.8 16.8 0 0 1-3.3 4.2" />
+      <path d="M6.4 6.9A16.5 16.5 0 0 0 2.5 12s3.5 6.5 9.5 6.5a9.7 9.7 0 0 0 4.3-1" />
+    </svg>
+  );
+}
+
+/** Icono de ingreso al sistema. */
+export function LoginIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+      <path d="m10 17 5-5-5-5" />
+      <path d="M15 12H3" />
+    </svg>
+  );
+}
+
+/** Icono de verificación circular para checks numéricos y matrices diagonales. */
 export function CheckCircleIcon({ className = 'h-4 w-4' }: IconProps) {
   return (
     <svg
@@ -63,7 +142,26 @@ export function CheckCircleIcon({ className = 'h-4 w-4' }: IconProps) {
   );
 }
 
-/** Icono de alerta para errores RFC 9457 y advertencias. */
+/** Icono de sello de precisión verificada para resultados QR. */
+export function VerifiedIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M12 2.8 14.6 4.4l3-.3 1.2 2.8 2.6 1.5-.6 3 1.2 2.8-2.2 2 .3 3-3 .6-2.1 2.2-3-.9-3 .9-2.1-2.2-3-.6.3-3-2.2-2 1.2-2.8-.6-3 2.6-1.5 1.2-2.8 3 .3L12 2.8Z" />
+      <path d="m9 12.2 2.1 2.1 4.2-4.4" />
+    </svg>
+  );
+}
+
+/** Icono de alerta para errores y avisos de atención. */
 export function AlertTriangleIcon({ className = 'h-4 w-4' }: IconProps) {
   return (
     <svg
@@ -102,7 +200,7 @@ export function RotateCwIcon({ className = 'h-4 w-4' }: IconProps) {
   );
 }
 
-/** Icono de barras estadísticas para el panel directo de Node. */
+/** Icono de barras estadísticas para el módulo de métricas. */
 export function ChartBarIcon({ className = 'h-4 w-4' }: IconProps) {
   return (
     <svg
@@ -119,6 +217,31 @@ export function ChartBarIcon({ className = 'h-4 w-4' }: IconProps) {
       <rect x="6" y="11" width="3" height="6" rx="0.8" />
       <rect x="11" y="6" width="3" height="11" rx="0.8" />
       <rect x="16" y="9" width="3" height="8" rx="0.8" />
+    </svg>
+  );
+}
+
+/** Icono de calculadora para el botón principal de factorización. */
+export function CalculatorIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="5" y="3" width="14" height="18" rx="2" />
+      <rect x="8" y="6" width="8" height="3.5" rx="0.8" />
+      <circle cx="9" cy="13.5" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="13.5" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="13.5" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="17" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="17" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="17" r="0.9" fill="currentColor" stroke="none" />
     </svg>
   );
 }
@@ -198,7 +321,7 @@ export function LogoutIcon({ className = 'h-4 w-4' }: IconProps) {
   );
 }
 
-/** Icono de portapapeles para pegar o copiar JSON. */
+/** Icono de portapapeles para pegar JSON. */
 export function ClipboardIcon({ className = 'h-4 w-4' }: IconProps) {
   return (
     <svg
@@ -213,6 +336,44 @@ export function ClipboardIcon({ className = 'h-4 w-4' }: IconProps) {
     >
       <rect x="9" y="3" width="6" height="4" rx="1" />
       <path d="M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3" />
+    </svg>
+  );
+}
+
+/** Icono de copiar contenido al portapapeles. */
+export function CopyIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M6 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1" />
+    </svg>
+  );
+}
+
+/** Icono de reinicio para poner celdas en cero. */
+export function ResetIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <path d="M3 3v5h5" />
     </svg>
   );
 }
@@ -236,7 +397,45 @@ export function PlusIcon({ className = 'h-4 w-4' }: IconProps) {
   );
 }
 
-/** Icono de papelera para eliminar matrices en el panel directo. */
+/** Icono de signo menos. */
+export function MinusIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M5 12h14" />
+    </svg>
+  );
+}
+
+/** Icono de importación para traer matrices Q y R al análisis estadístico. */
+export function DownloadIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M12 3v12" />
+      <path d="m7 10 5 5 5-5" />
+      <path d="M4 20h16" />
+    </svg>
+  );
+}
+
+/** Icono de papelera para quitar matrices de la lista. */
 export function TrashIcon({ className = 'h-4 w-4' }: IconProps) {
   return (
     <svg
@@ -275,23 +474,48 @@ export function CloseIcon({ className = 'h-4 w-4' }: IconProps) {
   );
 }
 
-/** Icono de servidor para el aviso de arranque en frío de Render. */
-export function ServerWakeIcon({ className = 'h-4 w-4' }: IconProps) {
+/** Icono de reloj para advertir vencimiento cercano de sesión. */
+export function ClockIcon({ className = 'h-4 w-4' }: IconProps) {
   return (
     <svg
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.8}
+      strokeWidth={1.9}
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
       aria-hidden="true"
     >
-      <rect x="3" y="4" width="18" height="6" rx="1.5" />
-      <rect x="3" y="14" width="18" height="6" rx="1.5" />
-      <circle cx="7" cy="7" r="0.9" fill="currentColor" stroke="none" />
-      <circle cx="7" cy="17" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </svg>
+  );
+}
+
+/** Indicador giratorio discreto para botones durante una operación en curso. */
+export function SpinnerIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      className={`animate-spin ${className}`}
+      aria-hidden="true"
+    >
+      <circle
+        cx="12"
+        cy="12"
+        r="9"
+        stroke="currentColor"
+        strokeWidth={2.4}
+        className="opacity-25"
+      />
+      <path
+        d="M21 12a9 9 0 0 0-9-9"
+        stroke="currentColor"
+        strokeWidth={2.4}
+        strokeLinecap="round"
+      />
     </svg>
   );
 }

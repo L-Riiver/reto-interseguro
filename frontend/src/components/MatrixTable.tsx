@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { formatFullPrecision, formatMatrixNumber, isExactZero } from '../utils/matrix';
-import { ClipboardIcon } from './Icons';
+import { CheckCircleIcon, CopyIcon } from './Icons';
 
 interface MatrixTableProps {
   title: string;
@@ -14,8 +14,8 @@ interface MatrixTableProps {
 }
 
 /**
- * Tabla de matriz de solo lectura con corchetes matemáticos, números tabulares,
- * entrada escalonada de celdas y resaltado opcional de ceros exactos (para R).
+ * Tabla de matriz de solo lectura con corchetes matriciales, alineación tabular
+ * y resaltado opcional de ceros exactos en el tema claro Interseguro.
  */
 export function MatrixTable({
   title,
@@ -43,34 +43,52 @@ export function MatrixTable({
   }
 
   return (
-    <section className="rounded-2xl border border-slate-800/90 bg-[#0d1421]/90 p-4 shadow-lg shadow-black/25">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <article className="flex h-full flex-col gap-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest p-4 shadow-card sm:p-5">
+      <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-sm font-semibold text-slate-100">{title}</h3>
-          <span className="font-mono-tabular rounded-md border border-slate-700/80 bg-slate-900 px-2 py-0.5 text-xs text-cyan-300">
-            {rows}x{cols}
+          <h3 className="font-title text-title-md text-on-surface">{title}</h3>
+          {subtitle && (
+            <span className="font-body text-body-sm text-on-surface-variant">{subtitle}</span>
+          )}
+          <span className="font-mono-tabular rounded-full bg-surface-container px-2 py-0.5 text-mono-sm text-on-surface-variant">
+            {rows}×{cols}
           </span>
           {badge && (
-            <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-300">
+            <span className="inline-flex items-center gap-1 rounded-full bg-success-container px-2.5 py-0.5 font-label text-label-sm text-on-success-container">
+              <CheckCircleIcon className="h-3.5 w-3.5" />
               {badge}
             </span>
           )}
-          {subtitle && <span className="text-xs text-slate-400">{subtitle}</span>}
         </div>
 
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/70 px-2 py-1 text-xs text-slate-300 transition-colors hover:border-slate-700 hover:text-slate-100"
+          title={copied ? 'Copiado' : `Copiar ${title} en JSON`}
+          aria-label={copied ? `${title} copiada` : `Copiar ${title} en JSON`}
+          className={`inline-flex h-8 items-center gap-1 rounded-full border px-2.5 font-label text-label-sm transition-colors duration-150 cursor-pointer ${
+            copied
+              ? 'border-success/40 bg-success-container text-on-success-container'
+              : 'border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-primary hover:text-primary'
+          }`}
         >
-          <ClipboardIcon className="h-3.5 w-3.5" />
-          {copied ? 'Copiado' : 'JSON'}
+          {copied ? (
+            <>
+              <CheckCircleIcon className="h-3.5 w-3.5" />
+              <span>Copiado</span>
+            </>
+          ) : (
+            <>
+              <CopyIcon className="h-3.5 w-3.5" />
+              <span>JSON</span>
+            </>
+          )}
         </button>
-      </div>
+      </header>
 
-      <div className="overflow-x-auto pb-1">
-        <div className="matrix-brackets bg-[#080d16]/80">
-          <table className="border-separate border-spacing-1" aria-label={title}>
+      <div className="overflow-x-auto rounded-md border border-outline-variant bg-surface-container-low p-3">
+        <div className="matrix-brackets min-w-full">
+          <table className="w-full border-separate border-spacing-1.5" aria-label={title}>
             <tbody>
               {values.map((row, rowIdx) => (
                 <tr key={`${animationKey}-r-${rowIdx}`}>
@@ -78,31 +96,33 @@ export function MatrixTable({
                     const exactZero = isExactZero(cell);
                     const belowDiagonal = rowIdx > colIdx;
                     const highlightZero = highlightExactZeros && exactZero;
-                    const staggerDelay = Math.min((rowIdx + colIdx) * 0.018, 0.32);
+                    const staggerDelay = Math.min((rowIdx + colIdx) * 0.015, 0.24);
 
-                    let cellTone = 'border-slate-800/80 bg-[#0d1626] text-slate-100';
+                    let cellTone =
+                      'border-outline-variant bg-surface-container-lowest text-on-surface';
                     if (highlightZero && belowDiagonal) {
                       cellTone =
-                        'border-emerald-500/45 bg-emerald-950/55 font-semibold text-emerald-300';
+                        'border-success bg-success-container font-semibold text-on-success-container';
                     } else if (highlightZero) {
                       cellTone =
-                        'border-emerald-500/25 bg-emerald-950/30 font-medium text-emerald-200/90';
+                        'border-success/45 bg-success-container/50 font-medium text-on-success-container';
                     } else if (exactZero) {
-                      cellTone = 'border-slate-800/60 bg-[#0b1220] text-slate-500';
+                      cellTone =
+                        'border-outline-variant/75 bg-surface-container-lowest/80 text-on-surface-variant';
                     }
 
                     return (
                       <td key={`${animationKey}-c-${rowIdx}-${colIdx}`} className="p-0">
                         <motion.div
-                          initial={reducedMotion ? false : { opacity: 0, y: 4, scale: 0.96 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          initial={reducedMotion ? false : { opacity: 0, y: 3 }}
+                          animate={{ opacity: 1, y: 0 }}
                           transition={
                             reducedMotion
                               ? { duration: 0 }
-                              : { duration: 0.2, delay: staggerDelay, ease: 'easeOut' }
+                              : { duration: 0.18, delay: staggerDelay, ease: 'easeOut' }
                           }
-                          title={`[${rowIdx}, ${colIdx}] = ${formatFullPrecision(cell)}`}
-                          className={`font-mono-tabular min-w-[4.5rem] rounded-md border px-2.5 py-1.5 text-right text-xs sm:text-sm ${cellTone}`}
+                          title={`[${rowIdx + 1}, ${colIdx + 1}] = ${formatFullPrecision(cell)}`}
+                          className={`font-mono-tabular min-w-[4.25rem] rounded-sm border px-2.5 py-2 text-right text-mono-sm ${cellTone}`}
                         >
                           {formatMatrixNumber(cell, decimals)}
                         </motion.div>
@@ -117,16 +137,14 @@ export function MatrixTable({
       </div>
 
       {highlightExactZeros && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs text-slate-400">
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="inline-block h-2.5 w-2.5 rounded-sm border border-emerald-500/60 bg-emerald-950/80"
-            />
-            Ceros exactos (sin residuo numérico)
-          </span>
+        <div className="flex flex-wrap items-center gap-2 font-body text-body-sm text-on-surface-variant">
+          <span
+            aria-hidden="true"
+            className="inline-block h-3 w-3 rounded-full border border-success bg-success-container"
+          />
+          <span>Ceros exactos bajo la diagonal</span>
         </div>
       )}
-    </section>
+    </article>
   );
 }

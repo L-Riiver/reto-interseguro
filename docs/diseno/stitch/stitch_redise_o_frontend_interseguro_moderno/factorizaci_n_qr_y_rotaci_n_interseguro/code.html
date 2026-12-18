@@ -1,0 +1,541 @@
+<!DOCTYPE html><html lang="es"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Factorización QR y Rotación — Interseguro</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#003F97',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#0855C4',
+        'on-primary-container': '#FFFFFF',
+        'secondary': '#006688',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#C2E8FF',
+        'on-secondary-container': '#003549',
+        'tertiary': '#890040',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFD9E0',
+        'on-tertiary-container': '#66002D',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+        'success': '#006A61',
+        'on-success': '#FFFFFF',
+        'success-container': '#B3FFF3',
+        'on-success-container': '#003732',
+        'warning': '#904D00',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFDCC3',
+        'on-warning-container': '#4D2600',
+        'background': '#F5F7FC',
+        'on-background': '#191B22',
+        'surface': '#F5F7FC',
+        'surface-dim': '#D9D9E3',
+        'surface-bright': '#FFFFFF',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#EFF2FA',
+        'surface-container': '#E7ECF7',
+        'surface-container-high': '#DFE5F2',
+        'surface-container-highest': '#D6DDEC',
+        'on-surface': '#191B22',
+        'surface-variant': '#DFE2F2',
+        'on-surface-variant': '#424653',
+        'outline': '#737785',
+        'outline-variant': '#C3C6D5',
+        'inverse-surface': '#2E3038',
+        'inverse-on-surface': '#F0F0FA',
+        'inverse-primary': '#B0C6FF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Alata"', 'sans-serif'],
+        'headline': ['"Alata"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '400' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg': ['26px', { lineHeight: '34px', letterSpacing: '-0.2px', fontWeight: '400' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Alata&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Sticky App Shell Header -->
+    <header class="sticky top-0 z-30 bg-surface-container-lowest border-b border-outline-variant shadow-sm">
+      <div class="max-w-7xl mx-auto px-page-margin py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm">
+          <div class="w-10 h-10 rounded-md bg-primary flex items-center justify-center text-on-primary shadow-sm" aria-hidden="true">
+            <span class="material-symbols-outlined text-[22px]">grid_on</span>
+          </div>
+          <div class="flex flex-col">
+            <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface leading-tight">Interseguro Analítica</h1>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Factorización QR y análisis matricial</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm">
+          <div class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded-full bg-surface-container-low border border-outline-variant" aria-label="Sesión activa">
+            <span class="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">person</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">demo</span>
+            <span data-design-text-token="mono-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-secondary-container text-on-secondary-container font-mono text-mono-sm tabular-nums">12:23</span>
+          </div>
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm min-h-10 rounded-full bg-surface-container-lowest text-primary border border-outline-variant font-label text-label-lg hover:bg-surface-container-low hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change cursor-pointer">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+            <span data-design-text-token="label-lg">Salir</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-page-margin py-gutter-lg flex flex-col gap-gutter-lg">
+      <!-- Primary Module Navigation Tabs -->
+      <nav aria-label="Módulos principales">
+        <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon">
+          <div role="tablist" aria-label="Módulos de cálculo" class="inline-flex flex-wrap items-center gap-gutter-xs p-gutter-xs rounded-lg bg-surface-container-lowest border border-outline-variant shadow-sm">
+            <a href="../factorizacion-qr/FactorizacionQR.html" role="tab" id="tab-qr" aria-selected="true" tabindex="0" class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-primary text-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">grid_view</span>
+              <span data-design-text-token="label-lg">Factorización QR y rotación</span>
+            </a>
+            <a href="../estadisticas-matriz/EstadisticasMatriz.html" role="tab" id="tab-stats" aria-selected="false" tabindex="-1" class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low font-label text-label-lg transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">analytics</span>
+              <span data-design-text-token="label-lg">Estadísticas de matriz</span>
+            </a>
+          </div>
+        </div>
+      </nav>
+
+      <!-- 2-Column Analytical Workbench -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+        <!-- Left Column: Input Matrix A & Primary Actions -->
+        <section class="lg:col-span-5" aria-labelledby="matrix-input-heading">
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-sm">
+                <h2 id="matrix-input-heading" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Matriz de entrada A</h2>
+                <span id="matrix-dim-badge" data-design-text-token="mono-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-secondary-container text-on-secondary-container font-mono text-mono-sm tabular-nums">3×3</span>
+              </div>
+
+              <!-- Compact Icon Utilities -->
+              <div class="flex items-center gap-gutter-xs">
+                <button type="button" title="Pegar JSON" aria-label="Pegar JSON" class="w-8 h-8 rounded-full bg-surface-container-low border border-outline-variant text-on-surface-variant hover:text-primary hover:border-primary flex items-center justify-center transition-colors duration-state-change ease-state-change cursor-pointer">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_paste</span>
+                </button>
+                <button type="button" title="Copiar JSON" aria-label="Copiar JSON" class="w-8 h-8 rounded-full bg-surface-container-low border border-outline-variant text-on-surface-variant hover:text-primary hover:border-primary flex items-center justify-center transition-colors duration-state-change ease-state-change cursor-pointer">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
+                </button>
+                <button type="button" title="Reiniciar a ceros" aria-label="Reiniciar matriz a ceros" class="w-8 h-8 rounded-full bg-surface-container-low border border-outline-variant text-on-surface-variant hover:text-error hover:border-error flex items-center justify-center transition-colors duration-state-change ease-state-change cursor-pointer">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">restart_alt</span>
+                </button>
+              </div>
+            </header>
+
+            <!-- Dimension Steppers -->
+            <div class="flex flex-wrap items-center gap-gutter-sm">
+              <div class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-surface-container-low border border-outline-variant">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Filas</span>
+                <button type="button" aria-label="Disminuir filas" class="w-7 h-7 rounded-full hover:bg-surface-container text-on-surface flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">remove</span>
+                </button>
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums px-gutter-xs">3</span>
+                <button type="button" aria-label="Aumentar filas" class="w-7 h-7 rounded-full hover:bg-surface-container text-on-surface flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+                </button>
+              </div>
+
+              <div class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-surface-container-low border border-outline-variant">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Cols</span>
+                <button type="button" aria-label="Disminuir columnas" class="w-7 h-7 rounded-full hover:bg-surface-container text-on-surface flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">remove</span>
+                </button>
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums px-gutter-xs">3</span>
+                <button type="button" aria-label="Aumentar columnas" class="w-7 h-7 rounded-full hover:bg-surface-container text-on-surface flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Examples Bar -->
+            <div class="flex flex-wrap items-center gap-gutter-xs">
+              <button type="button" class="px-gutter-sm py-gutter-xs rounded-full bg-surface-container-low border border-outline-variant text-on-surface-variant hover:text-on-surface hover:border-primary font-label text-label-sm cursor-pointer">Alta 4×3</button>
+              <button type="button" aria-pressed="true" class="px-gutter-sm py-gutter-xs rounded-full bg-secondary-container border border-secondary text-on-secondary-container font-label text-label-sm cursor-pointer">Cuadrada 3×3</button>
+              <button type="button" class="px-gutter-sm py-gutter-xs rounded-full bg-surface-container-low border border-outline-variant text-on-surface-variant hover:text-on-surface hover:border-primary font-label text-label-sm cursor-pointer">Ancha 2×4</button>
+              <button type="button" class="px-gutter-sm py-gutter-xs rounded-full bg-surface-container-low border border-outline-variant text-on-surface-variant hover:text-on-surface hover:border-primary font-label text-label-sm cursor-pointer">Diagonal 2×2</button>
+            </div>
+
+            <!-- Bracketed Matrix Grid -->
+            <div class="p-gutter-md rounded-md bg-surface-container-low border border-outline-variant">
+              <div class="border-l-2 border-r-2 border-secondary rounded-sm px-gutter-sm py-gutter-xs">
+                <div class="grid grid-cols-3 gap-gutter-sm" role="grid" aria-label="Celdas de la matriz de entrada A">
+                  <input type="number" value="12" aria-label="Fila 1 Columna 1" class="w-full text-right px-gutter-sm py-gutter-sm rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20">
+                  <input type="number" value="-51" aria-label="Fila 1 Columna 2" class="w-full text-right px-gutter-sm py-gutter-sm rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20">
+                  <input type="number" value="4" aria-label="Fila 1 Columna 3" class="w-full text-right px-gutter-sm py-gutter-sm rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20">
+
+                  <input type="number" value="6" aria-label="Fila 2 Columna 1" class="w-full text-right px-gutter-sm py-gutter-sm rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20">
+                  <input type="number" value="167" aria-label="Fila 2 Columna 2" class="w-full text-right px-gutter-sm py-gutter-sm rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20">
+                  <input type="number" value="-68" aria-label="Fila 2 Columna 3" class="w-full text-right px-gutter-sm py-gutter-sm rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20">
+
+                  <input type="number" value="-4" aria-label="Fila 3 Columna 1" class="w-full text-right px-gutter-sm py-gutter-sm rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20">
+                  <input type="number" value="24" aria-label="Fila 3 Columna 2" class="w-full text-right px-gutter-sm py-gutter-sm rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20">
+                  <input type="number" value="-41" aria-label="Fila 3 Columna 3" class="w-full text-right px-gutter-sm py-gutter-sm rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20">
+                </div>
+              </div>
+            </div>
+
+            <!-- Mode & Rotation Controls -->
+            <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+              <div class="inline-flex items-center p-gutter-xs rounded-full bg-surface-container border border-outline-variant" role="group" aria-label="Modo de factorización">
+                <button type="button" aria-pressed="true" class="px-gutter-md py-gutter-xs rounded-full bg-primary text-on-primary font-label text-label-sm cursor-pointer">Completa</button>
+                <button type="button" aria-pressed="false" class="px-gutter-md py-gutter-xs rounded-full text-on-surface-variant hover:text-on-surface font-label text-label-sm cursor-pointer">Reducida</button>
+              </div>
+
+              <div class="flex items-center gap-gutter-xs">
+                <div class="inline-flex items-center p-gutter-xs rounded-full bg-surface-container border border-outline-variant" role="group" aria-label="Ángulo de rotación">
+                  <button type="button" aria-pressed="true" class="px-gutter-sm py-gutter-xs rounded-full bg-secondary text-on-secondary font-mono text-mono-sm tabular-nums cursor-pointer">90°</button>
+                  <button type="button" aria-pressed="false" class="px-gutter-sm py-gutter-xs rounded-full text-on-surface-variant hover:text-on-surface font-mono text-mono-sm tabular-nums cursor-pointer">180°</button>
+                  <button type="button" aria-pressed="false" class="px-gutter-sm py-gutter-xs rounded-full text-on-surface-variant hover:text-on-surface font-mono text-mono-sm tabular-nums cursor-pointer">270°</button>
+                </div>
+                <button type="button" title="Rotar matriz" aria-label="Rotar matriz 90 grados" class="w-9 h-9 rounded-full bg-surface-container-lowest text-primary border border-outline-variant hover:border-primary flex items-center justify-center cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">rotate_right</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Primary CTA -->
+            <footer class="pt-gutter-sm border-t border-outline-variant">
+              <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm min-h-10 rounded-full bg-primary text-on-primary font-label text-label-lg shadow-sm hover:bg-primary-container active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-all duration-state-change ease-state-change cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">calculate</span>
+                <span data-design-text-token="label-lg">Factorizar QR (Givens)</span>
+              </button>
+            </footer>
+          </article>
+        </section>
+
+        <!-- Right Column: Progressive Results Workspace -->
+        <section class="lg:col-span-7 flex flex-col gap-gutter-md" aria-label="Resultados de factorización">
+          <!-- Top Bar: Sub-tabs + Verification Badge -->
+          <div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-md shadow-sm flex flex-wrap items-center justify-between gap-gutter-md">
+            <div role="tablist" aria-label="Vistas de resultado" class="inline-flex flex-wrap items-center gap-gutter-xs p-gutter-xs rounded-full bg-surface-container border border-outline-variant">
+              <button type="button" role="tab" id="res-tab-qr" aria-selected="true" aria-controls="res-panel-qr" class="px-gutter-md py-gutter-xs rounded-full bg-primary text-on-primary font-label text-label-md cursor-pointer">
+                <span data-design-text-token="label-md">Matrices Q y R</span>
+              </button>
+              <button type="button" role="tab" id="res-tab-steps" aria-selected="false" aria-controls="res-panel-steps" class="px-gutter-md py-gutter-xs rounded-full text-on-surface-variant hover:text-on-surface font-label text-label-md cursor-pointer">
+                <span data-design-text-token="label-md">Paso a paso (Givens)</span>
+              </button>
+              <button type="button" role="tab" id="res-tab-stats" aria-selected="false" aria-controls="res-panel-stats" class="px-gutter-md py-gutter-xs rounded-full text-on-surface-variant hover:text-on-surface font-label text-label-md cursor-pointer">
+                <span data-design-text-token="label-md">Estadísticas</span>
+              </button>
+            </div>
+
+            <div class="flex items-center gap-gutter-sm">
+              <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm">
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true">verified</span>
+                <span data-design-text-token="label-sm">Precisión verificada</span>
+              </span>
+              <div class="inline-flex items-center gap-gutter-xs px-gutter-xs py-gutter-xs rounded-full bg-surface-container border border-outline-variant">
+                <button type="button" aria-pressed="true" title="4 decimales" class="w-7 h-7 rounded-full bg-primary text-on-primary font-mono text-mono-sm tabular-nums cursor-pointer">4</button>
+                <button type="button" aria-pressed="false" title="6 decimales" class="w-7 h-7 rounded-full text-on-surface-variant hover:text-on-surface font-mono text-mono-sm tabular-nums cursor-pointer">6</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 1: Matrices Q & R + Precision Summary -->
+          <div id="res-panel-qr" role="tabpanel" aria-labelledby="res-tab-qr" class="flex flex-col gap-gutter-md">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+              <div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-md shadow-sm flex items-center justify-between gap-gutter-sm">
+                <div>
+                  <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Error de reconstrucción</div>
+                  <div data-design-text-token="title-md" class="font-mono text-title-md text-on-surface tabular-nums">8.07e-17</div>
+                </div>
+                <span class="material-symbols-outlined text-[20px] text-success" aria-hidden="true">check_circle</span>
+              </div>
+              <div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-md shadow-sm flex items-center justify-between gap-gutter-sm">
+                <div>
+                  <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Error de ortogonalidad</div>
+                  <div data-design-text-token="title-md" class="font-mono text-title-md text-on-surface tabular-nums">2.23e-16</div>
+                </div>
+                <span class="material-symbols-outlined text-[20px] text-success" aria-hidden="true">check_circle</span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md items-stretch">
+              <article class="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md h-full">
+                <header class="flex items-center justify-between gap-gutter-sm">
+                  <div class="flex items-center gap-gutter-sm">
+                    <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Matriz Q</h3>
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Ortogonal</span>
+                  </div>
+                  <button type="button" title="Copiar Matriz Q en JSON" aria-label="Copiar Matriz Q en JSON" class="w-8 h-8 rounded-full bg-surface-container-low border border-outline-variant text-on-surface-variant hover:text-primary flex items-center justify-center cursor-pointer">
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
+                  </button>
+                </header>
+                <div class="border-l-2 border-r-2 border-secondary rounded-sm px-gutter-sm py-gutter-xs bg-surface-container-low">
+                  <div class="grid grid-cols-3 gap-gutter-xs text-right font-mono text-mono-sm tabular-nums">
+                    <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant">0.8571</div>
+                    <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant">-0.3943</div>
+                    <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant">-0.3314</div>
+                    <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant">0.4286</div>
+                    <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant">0.9029</div>
+                    <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant">0.0343</div>
+                    <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant">-0.2857</div>
+                    <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant">0.1714</div>
+                    <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant">-0.9429</div>
+                  </div>
+                </div>
+              </article>
+
+              <article class="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md h-full">
+                <header class="flex items-center justify-between gap-gutter-sm">
+                  <div class="flex items-center gap-gutter-sm">
+                    <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Matriz R</h3>
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Triangular superior</span>
+                  </div>
+                  <button type="button" title="Copiar Matriz R en JSON" aria-label="Copiar Matriz R en JSON" class="w-8 h-8 rounded-full bg-surface-container-low border border-outline-variant text-on-surface-variant hover:text-primary flex items-center justify-center cursor-pointer">
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
+                  </button>
+                </header>
+                <div class="border-l-2 border-r-2 border-secondary rounded-sm px-gutter-sm py-gutter-xs bg-surface-container-low">
+                  <div class="grid grid-cols-3 gap-gutter-xs text-right font-mono text-mono-sm tabular-nums">
+                    <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant">14</div>
+                    <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant">21</div>
+                    <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant">-14</div>
+                    <div class="p-gutter-sm rounded bg-success-container text-on-success-container border border-success font-semibold">0</div>
+                    <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant">175</div>
+                    <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant">-70</div>
+                    <div class="p-gutter-sm rounded bg-success-container text-on-success-container border border-success font-semibold">0</div>
+                    <div class="p-gutter-sm rounded bg-success-container text-on-success-container border border-success font-semibold">0</div>
+                    <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant">35</div>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <!-- Panel 2: Givens Step-by-Step Inspector (Hidden by default until tab clicked) -->
+          <div id="res-panel-steps" role="tabpanel" aria-labelledby="res-tab-steps" hidden class="grid grid-cols-1 md:grid-cols-12 gap-gutter-md items-stretch">
+            <article class="md:col-span-7 bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col justify-between gap-gutter-md">
+              <header class="flex items-center justify-between gap-gutter-sm">
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Rotación 1 sobre columna 0</h3>
+                <div class="inline-flex items-center gap-gutter-xs">
+                  <button type="button" aria-label="Rotación anterior" class="w-8 h-8 rounded-full bg-surface-container-low border border-outline-variant text-on-surface hover:border-primary flex items-center justify-center cursor-pointer">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_left</span>
+                  </button>
+                  <span data-design-text-token="mono-sm" class="px-gutter-sm font-mono text-mono-sm text-on-surface tabular-nums">1 / 3</span>
+                  <button type="button" aria-label="Siguiente rotación" class="w-8 h-8 rounded-full bg-surface-container-low border border-outline-variant text-on-surface hover:border-primary flex items-center justify-center cursor-pointer">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span>
+                  </button>
+                </div>
+              </header>
+
+              <div class="p-gutter-sm rounded-md bg-surface-container-low border border-outline-variant flex flex-col gap-gutter-xs font-mono text-mono-sm tabular-nums">
+                <div class="grid grid-cols-4 gap-gutter-xs items-center">
+                  <span class="text-center text-on-surface-variant">F0</span>
+                  <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant text-right">12</div>
+                  <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant text-right">-51</div>
+                  <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant text-right">4</div>
+                </div>
+                <div class="grid grid-cols-4 gap-gutter-xs items-center">
+                  <span class="text-center py-gutter-xs rounded bg-secondary-container text-on-secondary-container font-semibold">F1 P</span>
+                  <div class="p-gutter-sm rounded bg-secondary-container text-on-secondary-container border border-secondary text-right font-semibold">7.2111</div>
+                  <div class="p-gutter-sm rounded bg-secondary-container text-on-secondary-container border border-secondary text-right">125.6396</div>
+                  <div class="p-gutter-sm rounded bg-secondary-container text-on-secondary-container border border-secondary text-right">-33.8367</div>
+                </div>
+                <div class="grid grid-cols-4 gap-gutter-xs items-center">
+                  <span class="text-center py-gutter-xs rounded bg-warning-container text-on-warning-container font-semibold">F2 T</span>
+                  <div class="p-gutter-sm rounded bg-success-container text-on-success-container border border-success text-right font-semibold">0</div>
+                  <div class="p-gutter-sm rounded bg-warning-container text-on-warning-container border border-warning text-right">112.6041</div>
+                  <div class="p-gutter-sm rounded bg-warning-container text-on-warning-container border border-warning text-right">-71.8337</div>
+                </div>
+              </div>
+
+              <footer class="flex flex-wrap items-center gap-gutter-md">
+                <span class="inline-flex items-center gap-gutter-xs font-body text-body-sm text-on-surface-variant">
+                  <span class="w-3 h-3 rounded-full bg-secondary-container border border-secondary" aria-hidden="true"></span>Pivote (P)
+                </span>
+                <span class="inline-flex items-center gap-gutter-xs font-body text-body-sm text-on-surface-variant">
+                  <span class="w-3 h-3 rounded-full bg-warning-container border border-warning" aria-hidden="true"></span>Objetivo (T)
+                </span>
+                <span class="inline-flex items-center gap-gutter-xs font-body text-body-sm text-on-surface-variant">
+                  <span class="w-3 h-3 rounded-full bg-success-container border border-success" aria-hidden="true"></span>Anulado a 0
+                </span>
+              </footer>
+            </article>
+
+            <article class="md:col-span-5 bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col justify-between gap-gutter-sm">
+              <header class="flex items-center justify-between gap-gutter-sm">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Plano (θ)</span>
+                <span data-design-text-token="mono-sm" class="px-gutter-sm py-gutter-xs rounded-full bg-secondary-container text-on-secondary-container font-mono text-mono-sm tabular-nums">-33.69°</span>
+              </header>
+              <div class="flex items-center justify-center">
+                <svg viewBox="0 0 180 180" class="w-36 h-36" role="img" aria-label="Círculo unitario mostrando ángulo de rotación de -33.69 grados">
+                  <line x1="16" y1="90" x2="164" y2="90" stroke="#C3C6D5" stroke-width="1" stroke-dasharray="3 3"></line>
+                  <line x1="90" y1="16" x2="90" y2="164" stroke="#C3C6D5" stroke-width="1" stroke-dasharray="3 3"></line>
+                  <circle cx="90" cy="90" r="56" fill="none" stroke="#0855C4" stroke-width="1.5" stroke-dasharray="4 3"></circle>
+                  <path d="M 118 90 A 28 28 0 0 1 113.3 105.5" fill="none" stroke="#006688" stroke-width="2"></path>
+                  <line x1="90" y1="90" x2="136.6" y2="121.0" stroke="#003F97" stroke-width="2.5" stroke-linecap="round"></line>
+                  <circle cx="90" cy="90" r="3.5" fill="#003F97"></circle>
+                  <circle cx="136.6" cy="121.0" r="4" fill="#E3006E"></circle>
+                </svg>
+              </div>
+              <div class="grid grid-cols-2 gap-gutter-xs font-mono text-mono-sm tabular-nums">
+                <div class="p-gutter-xs rounded bg-secondary-container text-on-secondary-container text-center">cos: 0.8321</div>
+                <div class="p-gutter-xs rounded bg-warning-container text-on-warning-container text-center">sin: -0.5547</div>
+              </div>
+            </article>
+          </div>
+
+          <!-- Panel 3: Statistics (Hidden by default until tab clicked) -->
+          <div id="res-panel-stats" role="tabpanel" aria-labelledby="res-tab-stats" hidden class="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-gutter-sm">
+              <div class="p-gutter-sm rounded-md bg-surface-container-low border border-outline-variant">
+                <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Máximo</div>
+                <div class="font-mono text-title-md text-on-surface tabular-nums">175</div>
+              </div>
+              <div class="p-gutter-sm rounded-md bg-surface-container-low border border-outline-variant">
+                <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Mínimo</div>
+                <div class="font-mono text-title-md text-on-surface tabular-nums">-70</div>
+              </div>
+              <div class="p-gutter-sm rounded-md bg-surface-container-low border border-outline-variant">
+                <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Promedio</div>
+                <div class="font-mono text-title-md text-on-surface tabular-nums">8.96889</div>
+              </div>
+              <div class="p-gutter-sm rounded-md bg-surface-container-low border border-outline-variant">
+                <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Suma total</div>
+                <div class="font-mono text-title-md text-on-surface tabular-nums">161.44</div>
+              </div>
+              <div class="p-gutter-sm rounded-md bg-surface-container-low border border-outline-variant">
+                <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Elementos</div>
+                <div class="font-mono text-title-md text-on-surface tabular-nums">18</div>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto rounded-md border border-outline-variant">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-surface-container-low border-b border-outline-variant">
+                  <tr class="font-label text-label-sm text-on-surface-variant uppercase">
+                    <th class="py-gutter-sm px-gutter-md">Matriz</th>
+                    <th class="py-gutter-sm px-gutter-md">Forma</th>
+                    <th class="py-gutter-sm px-gutter-md text-right">Máximo</th>
+                    <th class="py-gutter-sm px-gutter-md text-right">Mínimo</th>
+                    <th class="py-gutter-sm px-gutter-md text-right">Promedio</th>
+                    <th class="py-gutter-sm px-gutter-md text-right">Suma</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-outline-variant font-mono text-mono-sm tabular-nums">
+                  <tr>
+                    <td class="py-gutter-sm px-gutter-md font-semibold text-primary">Q</td>
+                    <td class="py-gutter-sm px-gutter-md text-on-surface-variant">3×3</td>
+                    <td class="py-gutter-sm px-gutter-md text-right">0.90286</td>
+                    <td class="py-gutter-sm px-gutter-md text-right">-0.94286</td>
+                    <td class="py-gutter-sm px-gutter-md text-right">0.04889</td>
+                    <td class="py-gutter-sm px-gutter-md text-right">0.44</td>
+                  </tr>
+                  <tr>
+                    <td class="py-gutter-sm px-gutter-md font-semibold text-primary">R</td>
+                    <td class="py-gutter-sm px-gutter-md text-on-surface-variant">3×3</td>
+                    <td class="py-gutter-sm px-gutter-md text-right">175</td>
+                    <td class="py-gutter-sm px-gutter-md text-right">-70</td>
+                    <td class="py-gutter-sm px-gutter-md text-right">17.88889</td>
+                    <td class="py-gutter-sm px-gutter-md text-right">161</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var tabs = [
+        { btn: document.getElementById('res-tab-qr'), panel: document.getElementById('res-panel-qr') },
+        { btn: document.getElementById('res-tab-steps'), panel: document.getElementById('res-panel-steps') },
+        { btn: document.getElementById('res-tab-stats'), panel: document.getElementById('res-panel-stats') }
+      ];
+      tabs.forEach(function (item) {
+        if (!item.btn || !item.panel) return;
+        item.btn.addEventListener('click', function () {
+          tabs.forEach(function (other) {
+            var active = other === item;
+            other.btn.setAttribute('aria-selected', active ? 'true' : 'false');
+            other.btn.className = active
+              ? 'px-gutter-md py-gutter-xs rounded-full bg-primary text-on-primary font-label text-label-md cursor-pointer'
+              : 'px-gutter-md py-gutter-xs rounded-full text-on-surface-variant hover:text-on-surface font-label text-label-md cursor-pointer';
+            other.panel.hidden = !active;
+          });
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>
