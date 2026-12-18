@@ -9,7 +9,7 @@ Estado vivo del proyecto. Todo agente lo lee al empezar y lo actualiza al termin
 
 ## Siguiente paso
 
-1. **Cierre de P0**: la fase de pruebas está completa (Go y Node; ver resumen abajo). Falta validar `docker compose build` (aquí no hay Docker; se tocaron `docker-compose.yml` y `.env.example`), completar README y `docs/decisiones.md`, y el redespliegue final en Render. Decidir los pendientes de las pruebas, en especial el 400 frente a 422 de campos desconocidos entre Go y Node.
+1. **Cierre de P0**: la fase de pruebas está completa (Go y Node; ver resumen abajo). Falta validar `docker compose build` (aquí no hay Docker; se tocaron `docker-compose.yml` y `.env.example`), completar README y `docs/decisiones.md`, y el redespliegue final en Render. Quedan pendientes de decisión menores (listas abajo); los cuatro de más impacto se resolvieron en D17.
 2. Frontend rediseñado con el diseño de Stitch (`docs/diseno/stitch/`, paleta Interseguro, sin textos técnicos). Build correcto y login revisado en local; falta revisar en el navegador las pantallas con sesión iniciada (QR, paso a paso, estadísticas).
 3. README completo y `docs/decisiones.md` completo.
 
@@ -106,7 +106,7 @@ Cobertura de Go: `auth` 91 %, `qr` 91 %, `statistics` 87 %, `httpapi` 93 %, `mat
 
 Comportamientos de `statistics-api` comprobados al probar, que la especificación no fija. No se afirman en las pruebas.
 
-1. **Orden de parseo y autenticación**: `express.json` corre antes del 401, así que sin token un JSON malformado da 400 y un cuerpo grande da 413, y un cliente anónimo hace parsear hasta `BODY_LIMIT_MB` (8). Falta decidir si la autenticación debe ir antes del parseo.
+1. **Resuelto (D17), se deja como está**: `express.json` corre antes del 401, así que sin token un JSON malformado da 400 y un cuerpo grande da 413. Se documenta como costo asumido.
 2. **Desborde intermedio**: `[1e308, 1e308, -1e308, -1e308]` da suma NaN (Inf - Inf) y respondería 422, aunque la suma exacta es 0. D9 solo habla de resultados que desbordan.
 3. **Piso absoluto de la diagonal**: toda matriz con valores menores o iguales a la tolerancia (por ejemplo cuatro `1e-10`) es diagonal. Es consecuencia de `tol x max(1, maxAbs)`; falta confirmar que es lo buscado.
 4. **`sub` obligatorio**: `auth.ts` exige `sub` no vacío; la especificación 2.5.1 no lo lista entre las verificaciones, aunque ambos tokens lo llevan.
@@ -130,12 +130,12 @@ Comportamientos que el código tiene y la especificación no fija. No se afirman
 
 Comportamientos que el código tiene y la especificación no fija. No se afirman en las pruebas, salvo donde se indica.
 
-1. **Campos desconocidos: 400 en Go y 422 en Node.** D4 y D5 piden 400 y Go lo cumple (las pruebas lo fijan). D10 los lista bajo 422 y Node usa `z.strictObject`, que responde 422. D10 dice que ambos servicios responden igual; falta decidir cuál manda.
+1. **Resuelto (D17)**: campos desconocidos son 400 en Go y en Node (Node cambió; su prueba ROUTE-003 ahora espera 400).
 2. **Cuerpo sin `matrix`**: `{}`, `{"matrix": null}`, cuerpo vacío, `null` o un escalar dan 400 en Go. La especificación no los cubre. Mutante sobreviviente a propósito.
 3. **Nombre de campo sin distinguir mayúsculas y claves repetidas**: `{"Matrix": [[1]]}` se acepta (comportamiento de `encoding/json`) y en `{"matrix": [[1]], "matrix": [[2]]}` gana la última. D4 solo dice que los campos desconocidos se rechazan.
-4. **Número fuera de float64** (`1e400`): 400 en Go ("número fuera del rango"). D10 dice 422 para "valores inválidos o resultado que desborda".
+4. **Resuelto (D17)**: `1e400` es 422 en Go.
 5. **Fila `null`** (`[null]`, `[[1], null]`): 422, pero con el mensaje de "fila vacía" o "no rectangular", no de `null`. Solo se fija el 422 de los `null` dentro de una fila.
-6. **`degrees` inválido**: Go da 400 para 45, 0, -90, 360, `abc` y `90.5`. La especificación no fija 400 o 422, así que las pruebas admiten ambos y exigen que no sea 500. `degrees=` vacío usa el valor por defecto 90.
+6. **`degrees` inválido**: resuelto en D17, es 400 y la prueba HTTP-003 lo exige. Sigue abierto que `degrees=` vacío usa el valor por defecto 90.
 7. **`mode` e `includeSteps` inválidos**: 400 en Go; la especificación solo lista los valores válidos. Sin prueba (mutante sobreviviente a propósito).
 8. **Rutas desconocidas bajo `/api/v1/matrices/`** sin token dan 401, no 404, porque el grupo exige autenticación antes de resolver la ruta; fuera de ese prefijo dan 404. Un `GET` a `/qr` o `/rotate` da 405, que la especificación no lista. Las pruebas de 404 usan token en esas rutas.
 9. **Mensaje del 413**: el detalle dice siempre "1 MiB", pero el límite real se deriva de `MAX_DIMENSION` y con 250 es de unos 1.97 MiB. Además, `app.Test` no puede probar el 413 (fasthttp corta antes y devuelve un error), así que HTTP-005 usa un servidor real y un socket.
@@ -161,3 +161,4 @@ Una línea por sesión: fecha, PC o agente, qué se hizo, qué quedó pendiente.
 - 18/12, Claude Code: bloque 2 de pruebas, Node completo: `statistics.test.ts` (28), `routes.test.ts` (42) y `limits.test.ts` (6), 77 en total con la prueba de salud previa. 12 mutaciones sobre una copia: 11 fallan como deben y 1 es equivalente (HS256 en la lista de algoritmos, que `jose` rechaza igual con clave RSA); una detectó un hueco, el piso `max(1, ...)`, ya cubierto. 6 pendientes de decisión arriba.
 - 18/12, Claude Code: bloque 3 de pruebas de Go: `auth_test.go` (47), `client_test.go` (21), `token_test.go` (34) e `integration_test.go` (21). 24 mutaciones sobre una copia, todas detectadas (4 se rehicieron porque no compilaban y 1 porque era débil). 8 pendientes de decisión arriba. Sin cambios de producción.
 - 18/12, Claude Code: último bloque P0 de Go (`rotation_test.go`, ampliación de `parse_test.go`, `errors_test.go`); suite completa en verde con `-race`, 33 mutaciones (31 detectadas, 2 intencionales), 9 pendientes nuevos. Falta `docker compose build`, README, `decisiones.md` y el redespliegue en Render.
+- 18/12, Claude Code: decididos y aplicados cuatro pendientes (D17): campos desconocidos 400 en Node, `1e400` 422 en Go, `degrees` 400 fijo, orden de parseo de Node documentado. Go y Node en verde.

@@ -489,12 +489,30 @@ describe('POST /api/v1/statistics: validación y errores RFC 9457', () => {
     ['filas dentadas', { matrices: [{ name: 'A', values: [[1, 2], [3]] }] }],
     ['null en una celda', { matrices: [{ name: 'A', values: [[1, null], [3, 4]] }] }],
     ['texto en una celda', { matrices: [{ name: 'A', values: [[1, '2'], [3, 4]] }] }],
-    ['campo desconocido en la raíz', { matrices: [{ name: 'A', values: [[1]] }], extra: true }],
-    ['campo desconocido en una matriz', { matrices: [{ name: 'A', values: [[1]], extra: 1 }] }],
     ['matriz sin nombre', { matrices: [{ values: [[1]] }] }],
     ['lista de matrices vacía', { matrices: [] }],
     ['cuerpo sin matrices', {}],
   ];
+
+  const unknownFields: [string, unknown][] = [
+    ['campo desconocido en la raíz', { matrices: [{ name: 'A', values: [[1]] }], extra: true }],
+    ['campo desconocido en una matriz', { matrices: [{ name: 'A', values: [[1]], extra: 1 }] }],
+    ['campo desconocido con null', { matrices: [{ name: 'A', values: [[1]] }], extra: null }],
+  ];
+
+  it.each(unknownFields)('responde 400 con detalle por campo ante %s', async (_label, body) => {
+    // ROUTE-003, D4, D5 y D10: igual que Go, un campo desconocido es 400
+    // Arrange
+    const app = buildApp();
+    const token = await userToken();
+
+    // Act
+    const response = await postJson(app, token, body);
+
+    // Assert
+    expectProblem(response, 400);
+    expect(response.body.errors.length).toBeGreaterThan(0);
+  });
 
   it.each(invalid)('responde 422 con detalle por campo ante %s', async (_label, body) => {
     // ROUTE-003

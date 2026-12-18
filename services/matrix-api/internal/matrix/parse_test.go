@@ -270,6 +270,10 @@ var invalidMatrices = []struct{ name, body string }{
 	{"all_nulls", `[[null,null],[null,null]]`},
 	{"null_in_object_form", `{"matrix": [[1,null]]}`},
 	{"null_only_in_object_form", `{"matrix": [[null]]}`},
+	// Número que no cabe en float64: el JSON es válido y el valor no (D15).
+	{"number_beyond_float64", `[[1e400]]`},
+	{"negative_number_beyond_float64", `[[1, -1e400]]`},
+	{"number_beyond_float64_in_object_form", `{"matrix": [[1e999]]}`},
 }
 
 func TestParse_InvalidMatricesAreValidationErrors(t *testing.T) {

@@ -21,8 +21,15 @@ export interface Problem {
 /** Error de validación del cuerpo; lo lanza el router y lo traduce el manejador. */
 export class ValidationError extends Error {
   readonly issues: FieldError[];
+  /**
+   * Verdadero si el cuerpo trae campos que el contrato no define. D4 y D5 los
+   * tratan como "no entiendo lo que enviaste" (400), igual que Go, y no como
+   * un valor inválido (422).
+   */
+  readonly hasUnknownFields: boolean;
   constructor(error: ZodError) {
     super('Validación fallida');
+    this.hasUnknownFields = error.issues.some((issue) => issue.code === 'unrecognized_keys');
     this.issues = error.issues.map((issue) => ({
       path: formatPath(issue.path),
       message: issue.message,
@@ -101,6 +108,9 @@ function bodyParserType(err: unknown): string | undefined {
 }
 
 function toProblem(err: unknown, req: Request): Problem | undefined {
+  if (err instanceof ValidationError && err.hasUnknownFields) {
+    return buildProblem(400, 'El cuerpo tiene campos desconocidos', req.path, err.issues);
+  }
   if (err instanceof ValidationError) {
     return buildProblem(422, 'El cuerpo no cumple las reglas de validación', req.path, err.issues);
   }

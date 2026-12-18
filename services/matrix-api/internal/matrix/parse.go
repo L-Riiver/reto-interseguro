@@ -89,6 +89,14 @@ func decodeStrict(data []byte, target any) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
+		// encoding/json reporta "number 1e400" cuando el número no cabe en float64.
+		// El JSON es válido y el valor es el problema, como con MaxAbsValue: 422.
+		var typeErr *json.UnmarshalTypeError
+		if errors.As(err, &typeErr) && strings.HasPrefix(typeErr.Value, "number ") {
+			return &ValidationError{Reason: fmt.Sprintf(
+				"el número %s no cabe en float64: el límite evita errores de cálculo",
+				strings.TrimPrefix(typeErr.Value, "number "))}
+		}
 		return fmt.Errorf("%w: %s", ErrMalformed, describeJSONError(err))
 	}
 	// More() no basta: devuelve false ante un "]" o "}" sobrante, así que
@@ -109,9 +117,6 @@ func describeJSONError(err error) string {
 		return fmt.Sprintf("JSON mal formado cerca del byte %d", syntaxErr.Offset)
 	case errors.As(err, &typeErr):
 		switch {
-		case strings.HasPrefix(typeErr.Value, "number "):
-			// encoding/json reporta "number 1e400" cuando el valor no cabe en float64.
-			return "número fuera del rango de float64: " + strings.TrimPrefix(typeErr.Value, "number ")
 		case typeErr.Type != nil && typeErr.Type.Kind() == reflect.Slice:
 			return fmt.Sprintf("se esperaba un array de filas y llegó %s", typeErr.Value)
 		default:

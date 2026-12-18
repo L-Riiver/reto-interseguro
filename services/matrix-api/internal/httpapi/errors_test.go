@@ -201,6 +201,8 @@ func TestMatrixRoutes_UnprocessableMatrix(t *testing.T) {
 		{"ragged_rows_in_object_form", `{"matrix": [[1,2,3],[4,5]]}`},
 		{"null_in_a_row", `[[1,null],[3,4]]`},
 		{"null_in_object_form", `{"matrix": [[null]]}`},
+		{"number_beyond_float64", `[[1e400]]`},
+		{"negative_number_beyond_float64", `{"matrix": [[-1e999]]}`},
 	}
 	for _, route := range matrixRoutes {
 		for _, tc := range bodies {
@@ -236,7 +238,7 @@ func TestMatrixRoutes_UnprocessableMatrix(t *testing.T) {
 func TestRotate_InvalidDegrees(t *testing.T) {
 	const path = "/api/v1/matrices/rotate"
 
-	t.Run("degrees_outside_90_180_270_is_a_client_error_never_a_500", func(t *testing.T) { // HTTP-003
+	t.Run("degrees_outside_90_180_270_gets_400_problem_json", func(t *testing.T) { // HTTP-003
 		for _, degrees := range []string{"0", "45", "91", "360", "-90", "450", "abc", "90.5", "1e2", "9999999999999999999"} {
 			// Arrange
 			env := newErrorsEnv(t, testConfig())
@@ -244,14 +246,8 @@ func TestRotate_InvalidDegrees(t *testing.T) {
 			// Act
 			resp := env.request(t, http.MethodPost, path+"?degrees="+degrees, "application/json", validMatrix, true)
 
-			// Assert: el contrato implementado es 400; se admite 422 porque la
-			// especificación no fija cuál de los dos (pendiente de decisión).
-			if resp.StatusCode != http.StatusBadRequest && resp.StatusCode != http.StatusUnprocessableEntity {
-				body, _ := io.ReadAll(resp.Body)
-				t.Errorf("degrees=%s: status = %d, esperaba 400 o 422: %s", degrees, resp.StatusCode, body)
-				continue
-			}
-			expectRFC9457(t, resp, resp.StatusCode, path)
+			// Assert: decidido el 18/12, un degrees inválido es 400 (parámetro de la query).
+			expectRFC9457(t, resp, http.StatusBadRequest, path)
 			expectNodeUntouched(t, env)
 		}
 	})

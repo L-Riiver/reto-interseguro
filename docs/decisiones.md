@@ -56,8 +56,8 @@ Cada decisión: contexto, decisión, alternativas descartadas y consecuencias. S
 
 ## D10. Mismas reglas de entrada y error en ambos servicios
 
-- **Decisión**: Go y Node responden igual ante lo mismo: 415 si el `Content-Type` no es exactamente `application/json` (se aceptan parámetros como `charset`), 400 si el JSON está mal formado o tiene contenido sobrante, 422 si tiene campos desconocidos o valores inválidos, o si el resultado desborda `float64`. Todo error lleva `type`, `title` (frase HTTP estándar), `status`, `detail` en español e `instance` (la ruta).
-- **Límites de cuerpo**: 1 MiB en Go (una matriz de 100 x 100) y 3 MB en Node (10 matrices de 100 x 100 ocupan unos 2.2 MB en JSON).
+- **Decisión**: Go y Node responden igual ante lo mismo: 415 si el `Content-Type` no es exactamente `application/json` (se aceptan parámetros como `charset`), 400 si el JSON está mal formado, tiene contenido sobrante o campos desconocidos (D17), 422 si tiene valores inválidos (incluido un número que no cabe en `float64`) o si el resultado desborda `float64`. Todo error lleva `type`, `title` (frase HTTP estándar), `status`, `detail` en español e `instance` (la ruta).
+- **Límites de cuerpo**: valores iniciales de 1 MiB en Go y 3 MB en Node; D14 los reemplazó (Go lo deriva de `MAX_DIMENSION`, Node usa `BODY_LIMIT_MB`).
 - **Robustez**: timeouts de lectura, escritura e inactividad en Fiber; `PORT` validado y apagado con límite de 10 s en Node.
 - **Origen**: revisión del proyecto con Gemini vía `agy` el 17/12; los 10 hallazgos se verificaron antes de aplicarse.
 
@@ -101,6 +101,13 @@ Cada decisión: contexto, decisión, alternativas descartadas y consecuencias. S
 - **Decisión**: tras normalizar signos, un pivote se fija en 0 si no supera `max(m, n) x epsilon x ‖columna k de A‖`, el criterio de rango numérico de NumPy y LAPACK aplicado por columna. `Result.ZeroedPivots` lo registra y la respuesta añade `notes` con el pivote y su valor original. Si el algoritmo ya deja 0 exacto, no hay cambio ni nota.
 - **Por qué por columna**: un umbral global anularía pivotes legítimos en matrices con columnas de escalas muy distintas (`diag(1e20, 1)` conserva su 1).
 - **Consecuencias**: el resultado difiere del cálculo puro en un valor del tamaño del error de redondeo, así que `Q·R` sigue igualando A. Cambia el contrato de respuesta: `notes` es un campo nuevo y opcional.
+
+## D17. Códigos de error de entrada iguales en Go y Node
+
+- **Decisión**: un campo desconocido en el cuerpo es 400 en ambos servicios (antes Node respondía 422); un número que no cabe en `float64` (`1e400`) es 422 en Go (antes 400); un `degrees` inválido en `/rotate` es 400. Node sigue autenticando después de parsear el cuerpo, de modo que sin token un JSON malformado da 400 y uno demasiado grande 413.
+- **Por qué**: D5 separa "no entiendo lo que enviaste" (400) de "lo entiendo pero no lo puedo procesar" (422). Un campo que el contrato no define es lo primero; un valor que no se puede representar es lo segundo, como el límite de D15. `degrees` es un parámetro de la query que no se reconoce, no un valor de la matriz.
+- **Costo asumido**: el orden de parseo y autenticación de Node no se cambia el día de la entrega: mover el middleware JWT antes de `express.json` obliga a reprobar todas las rutas. El riesgo es que un cliente anónimo haga parsear hasta `BODY_LIMIT_MB`; el rate limit de 120 por minuto lo acota. Queda como mejora posible.
+- **Pendiente aparte**: un valor de tipo equivocado (texto o booleano en una celda) sigue siendo 400 en Go y 422 en Node.
 
 ## Pendientes de registrar
 

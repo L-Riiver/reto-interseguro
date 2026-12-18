@@ -122,6 +122,8 @@ POST /api/v1/statistics
 
 Errores en ambos servicios con RFC 9457 (`application/problem+json`): 400, 401, 403, 413, 422, 502 (Node caído o error), 504 (timeout hacia Node). Nunca stack traces al cliente.
 
+Códigos de entrada (D5, D10 y D17): 400 si el JSON está mal formado, tiene contenido sobrante o campos desconocidos, o si `degrees` no es 90, 180 o 270; 415 si el tipo de contenido no es `application/json`; 422 si la matriz no es válida (vacía, dentada, `null`, demasiado grande, valor fuera de límite o número que no cabe en `float64`).
+
 ### 2.5 Seguridad
 
 - JWT RS256. Go guarda la clave privada (variable de entorno) y emite tokens; Go y Node verifican con la pública. Node nunca puede emitir tokens.
