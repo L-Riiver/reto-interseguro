@@ -9,11 +9,8 @@ Estado vivo del proyecto. Todo agente lo lee al empezar y lo actualiza al termin
 
 ## Siguiente paso
 
-1. **Cierre de la entrega (quedan 3 verificaciones operativas)**. Hechos: fase de pruebas P0 (Go y Node, 78 pruebas en Node y suite de Go con `-race` en verde), `docker compose config` e imágenes validadas, README y `docs/decisiones.md` completos (D1 a D20).
-   - [ ] **Redespliegue final en Render**. Ojo: Render despliega `main`, y los commits de pruebas, D13 a D17, README y decisiones están en la rama `claude/awesome-mayer-ovr0k3`, no en `main`. Hay que unir la rama a `main` (ya contiene a `main` tras la fusión del 18/12) y disparar el deploy de los tres servicios.
-   - [x] `/health` y `/ready` en producción tras el arranque en frío (18/12): statistics-api `/health` 200 en 12 s, matrix-api `/health` 200 en 12 s, matrix-api `/ready` 200 (Go alcanza a Node, así que `STATISTICS_API_URL` apunta bien) y el frontend 200.
-   - [ ] **Probar el frontend en producción con sesión iniciada** (https://matrix-frontend-7ug8.onrender.com): que el QR muestre estadísticas en pantalla. Requiere la contraseña de demo, que no se conoce desde la sesión.
-   - [ ] Marcar este cierre cuando las dos anteriores pasen.
+1. **Entrega cerrada en producción (18/12)**. Fase de pruebas P0, Docker, README y `docs/decisiones.md` (D1 a D20) hechos; la rama se unió a `main` (`dbc3257`) y Render redesplegó ambas APIs. Verificado en producción con sesión iniciada por API (ver bitácora).
+   - [ ] Revisar a ojo el frontend con sesión iniciada en el navegador (QR, paso a paso, estadísticas): no se pudo desde la sesión. Lo único que queda abierto.
 2. Frontend rediseñado con el diseño de Stitch (`docs/diseno/stitch/`, paleta Interseguro, sin textos técnicos). Build correcto y login revisado en local; falta revisar en el navegador las pantallas con sesión iniciada (QR, paso a paso, estadísticas).
 
 ## Bloqueos
@@ -70,7 +67,7 @@ Segunda revisión, con Gemini vía `agy`: 10 hallazgos verificados y aplicados (
 
 ### Fase 4. Entrega (P0)
 - [x] Despliegue en Render con secretos cargados: los tres servicios en línea
-- [ ] Redespliegue final en Render con las pruebas, D13 a D17 y la documentación (la rama debe unirse a `main`)
+- [x] Redespliegue final en Render con las pruebas, D13 a D17 y la documentación (rama unida a `main`, `dbc3257`)
 - [x] README completo, `docs/decisiones.md` completo
 
 ### Fase 5. Extras (P1 y P2)
@@ -174,3 +171,4 @@ Una línea por sesión: fecha, PC o agente, qué se hizo, qué quedó pendiente.
 - 18/12, Claude Code: README completo en el orden de la especificación (qué es, URLs y credenciales, aviso de Render, Mermaid, Docker, curl, decisiones, complejidad, pruebas, límites y producción) y `docs/decisiones.md` con D18 (contrato hacia Node), D19 (Render) y D20 (estrategia de pruebas). La contraseña de demo no se publica: el README dice que se entrega aparte. Falta el redespliegue final en Render.
 - 18/12, Claude Code: `origin/main` traía 3 commits de frontend (sesión al estilo banca, editor con pegado inteligente) que la rama no tenía; se fusionó `main` en la rama (único conflicto, la bitácora de este archivo, resuelto conservando ambos lados). Tras la fusión: Go con `-race` en verde, Node 78 de 78, frontend con `tsc` y build correctos. Desde la sesión no se puede alcanzar Render (el proxy bloquea `onrender.com`), así que el redespliegue y la prueba en producción quedan para hacerlos con acceso.
 - 18/12, Claude Code: producción verificada sin sesión: `/health` de ambas APIs, `/ready` de Go y el frontend responden 200 tras el arranque en frío (unos 12 s). No se pudo saber qué commit está desplegado ni probar el QR autenticado (falta la contraseña de demo). Se creó un entorno personal de la sesión con los tres hosts de Render permitidos.
+- 18/12, Claude Code: rama unida a `main` (`dbc3257`, avance rápido tras traer 5 commits de frontend de `main`; Go con `-race`, Node 78 de 78 y frontend con `tsc` y build en verde). Render redesplegó y se verificó en producción con login: QR clásico con R = [[14, 21, -14], [0, 175, -70], [0, 0, 35]], `checks` del orden de 1e-16 y `statistics` de Q y R (global, `diagonalMatrices`), rotación 90 de 2x3 a 3x2 con estadísticas, `notes` de D16 en una matriz de rango deficiente, `includeSteps` de 30x30 con 200 (D14), D17 en Go (campo extra 400, `degrees=45` 400, `1e400` 422, sin token 401) y en Node (campo extra 400), Node directo con el token de usuario, y CORS del frontend con 204. Falta la revisión visual del frontend en el navegador.
