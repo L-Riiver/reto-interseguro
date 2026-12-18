@@ -9,6 +9,8 @@ interface ScrollAreaProps {
 /**
  * Contenedor con desplazamiento interno en escritorio (`lg:`) y sombras sutiles
  * superior e inferior cuando hay contenido oculto fuera de la vista.
+ * Los hijos no se encogen (`shrink-0`): si falta altura aparece el scroll. Sin esto,
+ * flexbox aplasta las tarjetas con `overflow-hidden` y recorta su contenido.
  */
 export function ScrollArea({
   children,
@@ -58,7 +60,7 @@ export function ScrollArea({
       <div
         ref={scrollerRef}
         onScroll={updateShadows}
-        className={`flex flex-col lg:min-h-0 lg:flex-1 lg:overflow-y-auto ${contentClassName}`}
+        className={`flex flex-col lg:min-h-0 lg:flex-1 lg:overflow-y-auto *:shrink-0 ${contentClassName}`}
       >
         {children}
       </div>

@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { CloseIcon, HelpQuestionIcon } from './Icons';
 
@@ -14,15 +15,17 @@ interface InfoHintProps {
 }
 
 const VIEWPORT_MARGIN_PX = 12;
+const BUTTON_GAP_PX = 8;
 
 /**
  * Botón discreto "?" con burbuja de ayuda accesible: abre al hacer clic,
- * se cierra con Escape o al tocar fuera y se ajusta para no salirse en pantallas de 375 px.
+ * se cierra con Escape o al tocar fuera. Se dibuja en `body` con posición fija para que
+ * ningún panel con scroll la recorte, y se abre hacia arriba si abajo no cabe.
  */
 export function InfoHint({ topic, text, align = 'center', className = '' }: InfoHintProps) {
   const reducedMotion = Boolean(useReducedMotion());
   const [open, setOpen] = useState(false);
-  const [shiftX, setShiftX] = useState(0);
+  const [position, setPosition] = useState({ left: 0, top: 0 });
   const containerRef = useRef<HTMLSpanElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const bubbleRef = useRef<HTMLDivElement | null>(null);
@@ -33,7 +36,10 @@ export function InfoHint({ topic, text, align = 'center', className = '' }: Info
 
     const handlePointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
-      if (target && containerRef.current?.contains(target)) {
+      if (
+        target &&
+        (containerRef.current?.contains(target) || bubbleRef.current?.contains(target))
+      ) {
         return;
       }
       setOpen(false);
@@ -55,29 +61,42 @@ export function InfoHint({ topic, text, align = 'center', className = '' }: Info
     };
   }, [open]);
 
-  // Corrige el desplazamiento horizontal si la burbuja se acerca al borde en móviles (375 px).
+  // Ubica la burbuja junto al botón, dentro de la pantalla, y la sigue si algo se desplaza.
   useLayoutEffect(() => {
-    if (!open || !bubbleRef.current) {
-      setShiftX(0);
-      return;
-    }
+    if (!open) return;
 
-    const rect = bubbleRef.current.getBoundingClientRect();
-    let delta = 0;
-    if (rect.left < VIEWPORT_MARGIN_PX) {
-      delta = VIEWPORT_MARGIN_PX - rect.left;
-    } else if (rect.right > window.innerWidth - VIEWPORT_MARGIN_PX) {
-      delta = window.innerWidth - VIEWPORT_MARGIN_PX - rect.right;
-    }
-    setShiftX(delta);
+    const place = () => {
+      const button = buttonRef.current?.getBoundingClientRect();
+      const bubble = bubbleRef.current;
+      if (!button || !bubble) return;
+
+      const { offsetWidth: width, offsetHeight: height } = bubble;
+      const preferredLeft =
+        align === 'start'
+          ? button.left
+          : align === 'end'
+            ? button.right - width
+            : button.left + button.width / 2 - width / 2;
+      const maxLeft = window.innerWidth - VIEWPORT_MARGIN_PX - width;
+      const below = button.bottom + BUTTON_GAP_PX;
+      const fitsBelow = below + height <= window.innerHeight - VIEWPORT_MARGIN_PX;
+
+      setPosition({
+        left: Math.max(VIEWPORT_MARGIN_PX, Math.min(preferredLeft, maxLeft)),
+        top: fitsBelow
+          ? below
+          : Math.max(VIEWPORT_MARGIN_PX, button.top - BUTTON_GAP_PX - height),
+      });
+    };
+
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
   }, [open, align]);
-
-  const alignClass =
-    align === 'start'
-      ? 'left-0'
-      : align === 'end'
-        ? 'right-0'
-        : 'left-1/2 -translate-x-1/2';
 
   return (
     <span ref={containerRef} className={`relative inline-flex items-center ${className}`}>
@@ -101,38 +120,41 @@ export function InfoHint({ topic, text, align = 'center', className = '' }: Info
         <HelpQuestionIcon className="h-3.5 w-3.5" />
       </button>
 
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            ref={bubbleRef}
-            id={popoverId}
-            role="dialog"
-            aria-label={`Ayuda sobre ${topic}`}
-            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
-            animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -3, scale: 0.98 }}
-            transition={reducedMotion ? { duration: 0.08 } : { duration: 0.16, ease: 'easeOut' }}
-            style={shiftX !== 0 ? { marginLeft: `${shiftX}px` } : undefined}
-            className={`absolute top-full z-40 mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-md border border-outline-variant bg-surface-container-lowest p-3 text-left shadow-elevated ${alignClass}`}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <p className="font-label text-label-sm text-primary">{topic}</p>
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  buttonRef.current?.focus();
-                }}
-                aria-label={`Cerrar explicación sobre ${topic}`}
-                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface cursor-pointer"
-              >
-                <CloseIcon className="h-3 w-3" />
-              </button>
-            </div>
-            <p className="mt-1 font-body text-body-sm leading-relaxed text-on-surface">{text}</p>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {createPortal(
+        <AnimatePresence>
+          {open && (
+            <motion.div
+              ref={bubbleRef}
+              id={popoverId}
+              role="dialog"
+              aria-label={`Ayuda sobre ${topic}`}
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
+              animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -3, scale: 0.98 }}
+              transition={reducedMotion ? { duration: 0.08 } : { duration: 0.16, ease: 'easeOut' }}
+              style={position}
+              className="fixed z-40 w-64 max-w-[calc(100vw-1.5rem)] rounded-md border border-outline-variant bg-surface-container-lowest p-3 text-left shadow-elevated"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="font-label text-label-sm text-primary">{topic}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    buttonRef.current?.focus();
+                  }}
+                  aria-label={`Cerrar explicación sobre ${topic}`}
+                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface cursor-pointer"
+                >
+                  <CloseIcon className="h-3 w-3" />
+                </button>
+              </div>
+              <p className="mt-1 font-body text-body-sm leading-relaxed text-on-surface">{text}</p>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
     </span>
   );
 }
