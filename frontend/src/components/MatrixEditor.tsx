@@ -1,11 +1,13 @@
 import {
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
   type ClipboardEvent,
   type DragEvent as ReactDragEvent,
   type KeyboardEvent,
+  type Ref,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -64,6 +66,13 @@ interface MatrixEditorProps {
   invalidKeys?: ReadonlySet<string>;
   headerLeading?: ReactNode;
   extraActions?: ReactNode;
+  ref?: Ref<MatrixEditorHandle>;
+}
+
+/** Acciones que otros paneles pueden pedir al editor sin saltarse su historial. */
+export interface MatrixEditorHandle {
+  /** Reemplaza toda la matriz como un solo paso que se puede deshacer. */
+  loadMatrix: (values: number[][], message: string) => void;
 }
 
 type DragState =
@@ -400,6 +409,7 @@ export function MatrixEditor({
   invalidKeys,
   headerLeading,
   extraActions,
+  ref,
 }: MatrixEditorProps) {
   const reducedMotion = useReducedMotion();
   const rows = grid.length;
@@ -2314,7 +2324,7 @@ export function MatrixEditor({
     setStatusMessage('Celdas reiniciadas a cero.');
   }
 
-  function handleApplyPreset(values: number[][], displayLabel: string, displayShape: string) {
+  function loadMatrix(values: number[][], message: string) {
     commitPendingCellEdit();
     const before = captureSnapshot();
     const nextGrid = matrixToGrid(values);
@@ -2336,7 +2346,13 @@ export function MatrixEditor({
     clearSelection();
     clearLocalValidation();
     setPasteError(null);
-    setStatusMessage(`Ejemplo ${displayLabel} ${displayShape} cargado.`);
+    setStatusMessage(message);
+  }
+
+  useImperativeHandle(ref, () => ({ loadMatrix }));
+
+  function handleApplyPreset(values: number[][], displayLabel: string, displayShape: string) {
+    loadMatrix(values, `Ejemplo ${displayLabel} ${displayShape} cargado.`);
   }
 
   // Calcular rango visual de destino mientras se arrastra un bloque de celdas.

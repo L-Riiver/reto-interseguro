@@ -8,12 +8,12 @@ import {
   type RotateDegrees,
   type RotateResponse,
 } from '../api/types';
-import { matrixToGrid, parseGrid } from '../utils/matrix';
+import { parseGrid } from '../utils/matrix';
 import { ColdStartBanner } from './ColdStartBanner';
 import { ErrorBanner } from './ErrorBanner';
 import { CalculatorIcon, RotateCwIcon, SpinnerIcon } from './Icons';
 import { InfoHint } from './InfoHint';
-import { MatrixEditor } from './MatrixEditor';
+import { MatrixEditor, type MatrixEditorHandle } from './MatrixEditor';
 import { QrResultsPanel } from './QrResultsPanel';
 import { RotateResultsPanel } from './RotateResultsPanel';
 import { ScrollArea } from './ScrollArea';
@@ -131,6 +131,7 @@ export function MatrixWorkspace({
   const [invalidKeys, setInvalidKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [explanationOpen, setExplanationOpen] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const editorRef = useRef<MatrixEditorHandle | null>(null);
 
   useEffect(() => {
     return () => {
@@ -257,7 +258,7 @@ export function MatrixWorkspace({
 
   function handleLoadRotated(values: number[][]) {
     onUserAction?.();
-    onGridChange(matrixToGrid(values));
+    editorRef.current?.loadMatrix(values, 'Matriz rotada cargada.');
     setInvalidKeys(new Set());
     setError(null);
   }
@@ -274,6 +275,7 @@ export function MatrixWorkspace({
         <article className="flex flex-col overflow-hidden rounded-lg border border-outline-variant bg-surface-container-lowest shadow-card lg:min-h-0 lg:flex-1">
           <ScrollArea contentClassName="gap-3 p-4">
             <MatrixEditor
+              ref={editorRef}
               grid={grid}
               onChange={handleEditorChange}
               idPrefix="main-matrix"
