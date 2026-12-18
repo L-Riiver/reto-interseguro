@@ -204,7 +204,7 @@ function AppShell() {
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary text-on-primary shadow-card"
               aria-hidden="true"
             >
-              <MatrixGridIcon className="h-4 w-4" />
+              <MatrixGridIcon className="h-5 w-5" />
             </div>
             <div className="flex items-baseline gap-2">
               <h1 className="font-headline text-title-md leading-tight text-primary sm:text-headline-md">
