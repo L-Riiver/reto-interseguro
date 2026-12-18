@@ -4,13 +4,11 @@ import { ApiError, type TokenResponse } from '../api/types';
 
 const SESSION_STORAGE_KEY = 'qr_givens_auth_session_v1';
 
-/** Interacciones que cuentan como uso de la app (mover el ratón o desplazarse incluido). */
-const ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'scroll', 'touchstart'] as const;
-/** Como mucho una renovación por minuto aunque haya mucha actividad. */
+/** Como mucho una renovación automática por minuto ante acciones seguidas. */
 const REFRESH_THROTTLE_MS = 60_000;
-/** Por debajo de este margen se renueva sin esperar el minuto: evita cerrar a quien sí está usando la app. */
+/** Por debajo de este margen la renovación por acción no espera el minuto. */
 const URGENT_REFRESH_MS = 120_000;
-/** Con menos margen el token podría vencer en camino; mejor dejarlo cerrar. */
+/** Con menos margen conviene dejar que el cierre o la extensión manual actúen. */
 const MIN_REMAINING_TO_REFRESH_MS = 5_000;
 const IDLE_NOTICE = 'Cerramos tu sesión tras 15 minutos sin actividad. Inicia sesión nuevamente.';
 
@@ -19,6 +17,11 @@ export interface AuthSession {
   accessToken: string;
   username: string;
   expiresAt: number;
+}
+
+/** Opciones para renovar la sesión activa bajo demanda. */
+export interface RenewSessionOptions {
+  force?: boolean;
 }
 
 interface StoredLoadResult {
@@ -66,25 +69,26 @@ function persistSession(session: AuthSession | null): void {
       window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
     }
   } catch {
-    // Si sessionStorage no está disponible, el token permanece solo en memoria.
+    // Si sessionStorage no está disponible, la sesión permanece solo en memoria.
   }
 }
 
-/** Estado y acciones de autenticación JWT para el frontend. */
+/** Estado y acciones de sesión autenticada para el frontend. */
 export interface UseAuthResult {
   session: AuthSession | null;
   isAuthenticated: boolean;
   remainingSeconds: number;
   notice: string | null;
   saveSession: (tokenResponse: TokenResponse, username: string) => void;
+  renewSession: (options?: RenewSessionOptions) => Promise<void>;
   logout: (reason?: string) => void;
   handleUnauthorized: () => void;
   clearNotice: () => void;
 }
 
 /**
- * Gestiona el token JWT en memoria y en sessionStorage, supervisa su
- * vencimiento en tiempo real y redirige al login ante expiración o 401.
+ * Gestiona la sesión en memoria y en sessionStorage, supervisa su vencimiento
+ * en tiempo real y permite renovarla por acción real o extensión manual.
  */
 export function useAuth(): UseAuthResult {
   const [initial] = useState<StoredLoadResult>(() => readStoredSession());
@@ -92,99 +96,114 @@ export function useAuth(): UseAuthResult {
   const [notice, setNotice] = useState<string | null>(initial.expiredNotice);
   const [now, setNow] = useState<number>(() => Date.now());
 
+  const sessionRef = useRef<AuthSession | null>(session);
+  sessionRef.current = session;
+  const lastRefreshRef = useRef<number>(initial.session ? Date.now() : 0);
+  const inFlightRefreshRef = useRef<Promise<void> | null>(null);
+
   const saveSession = useCallback((tokenResponse: TokenResponse, username: string) => {
-    const expiresAt = Date.now() + Math.max(1, tokenResponse.expiresIn) * 1000;
+    const savedAt = Date.now();
+    const expiresAt = savedAt + Math.max(1, tokenResponse.expiresIn) * 1000;
     const nextSession: AuthSession = {
       accessToken: tokenResponse.accessToken,
       username,
       expiresAt,
     };
+    inFlightRefreshRef.current = null;
+    lastRefreshRef.current = savedAt;
+    sessionRef.current = nextSession;
     persistSession(nextSession);
     setSession(nextSession);
-    setNow(Date.now());
+    setNow(savedAt);
     setNotice(null);
   }, []);
 
   const logout = useCallback((reason?: string) => {
+    inFlightRefreshRef.current = null;
+    sessionRef.current = null;
     persistSession(null);
     setSession(null);
     setNotice(reason ?? null);
   }, []);
 
   const handleUnauthorized = useCallback(() => {
+    inFlightRefreshRef.current = null;
+    sessionRef.current = null;
     persistSession(null);
     setSession(null);
-    setNotice('Tu sesión expiró. Inicia sesión nuevamente.');
+    setNotice(IDLE_NOTICE);
   }, []);
 
   const clearNotice = useCallback(() => {
     setNotice(null);
   }, []);
 
-  // Renovación por actividad: cada interacción extiende el token, como mucho
-  // una vez por minuto. Sin interacción nadie lo renueva y vence solo, así que
-  // el cierre por inactividad lo hace cumplir también el servidor.
-  const sessionRef = useRef(session);
-  sessionRef.current = session;
-  const lastRefreshRef = useRef(0);
-  const refreshingRef = useRef(false);
-
-  useEffect(() => {
-    if (!session) return;
-    // Recién emitido (login o recarga): no hace falta renovar en el primer minuto.
-    lastRefreshRef.current = Date.now();
-
-    const onActivity = () => {
-      const current = sessionRef.current;
-      const nowMs = Date.now();
-      if (
-        !current ||
-        refreshingRef.current ||
-        (nowMs - lastRefreshRef.current < REFRESH_THROTTLE_MS &&
-          current.expiresAt - nowMs > URGENT_REFRESH_MS) ||
-        current.expiresAt - nowMs < MIN_REMAINING_TO_REFRESH_MS
-      ) {
-        return;
-      }
-      refreshingRef.current = true;
-      lastRefreshRef.current = nowMs;
-      refreshAccessToken(current.accessToken)
-        .then((response) => {
-          // Si entretanto se cerró la sesión, no la revivimos.
-          if (sessionRef.current?.accessToken !== current.accessToken) return;
-          const next: AuthSession = {
-            accessToken: response.accessToken,
-            username: current.username,
-            expiresAt: Date.now() + Math.max(1, response.expiresIn) * 1000,
-          };
-          persistSession(next);
-          setSession(next);
-        })
-        .catch((error: unknown) => {
-          if (error instanceof ApiError && error.status === 401) {
-            persistSession(null);
-            setSession(null);
-            setNotice(IDLE_NOTICE);
-          }
-          // Un fallo de red no cierra la sesión: se reintenta con la próxima interacción.
-        })
-        .finally(() => {
-          refreshingRef.current = false;
-        });
-    };
-
-    for (const type of ACTIVITY_EVENTS) {
-      // En captura para ver también el scroll de paneles internos, que no burbujea.
-      window.addEventListener(type, onActivity, { passive: true, capture: true });
+  const renewSession = useCallback((options?: RenewSessionOptions): Promise<void> => {
+    const force = options?.force ?? false;
+    const current = sessionRef.current;
+    if (!current) {
+      return Promise.resolve();
     }
-    return () => {
-      for (const type of ACTIVITY_EVENTS) {
-        window.removeEventListener(type, onActivity, { capture: true });
+
+    // Reutiliza la renovación en curso para evitar llamadas simultáneas.
+    if (inFlightRefreshRef.current) {
+      return inFlightRefreshRef.current;
+    }
+
+    const nowMs = Date.now();
+    const remainingMs = current.expiresAt - nowMs;
+
+    if (remainingMs <= 0) {
+      sessionRef.current = null;
+      persistSession(null);
+      setSession(null);
+      setNotice(IDLE_NOTICE);
+      return Promise.resolve();
+    }
+
+    if (!force) {
+      const throttled =
+        nowMs - lastRefreshRef.current < REFRESH_THROTTLE_MS &&
+        remainingMs > URGENT_REFRESH_MS;
+      if (throttled || remainingMs < MIN_REMAINING_TO_REFRESH_MS) {
+        return Promise.resolve();
       }
-    };
-    // Solo depende de si hay sesión: los datos vigentes se leen de sessionRef
-    // para no reinstalar los listeners en cada renovación.
-  }, [session !== null]);
+    }
+
+    const request = refreshAccessToken(current.accessToken)
+      .then((response) => {
+        // Si entretanto se cerró o cambió la sesión, no la sobrescribimos.
+        if (sessionRef.current?.accessToken !== current.accessToken) return;
+        const refreshedAt = Date.now();
+        const next: AuthSession = {
+          accessToken: response.accessToken,
+          username: current.username,
+          expiresAt: refreshedAt + Math.max(1, response.expiresIn) * 1000,
+        };
+        lastRefreshRef.current = refreshedAt;
+        sessionRef.current = next;
+        persistSession(next);
+        setSession(next);
+        setNow(refreshedAt);
+      })
+      .catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 401) {
+          sessionRef.current = null;
+          persistSession(null);
+          setSession(null);
+          setNotice(IDLE_NOTICE);
+          return;
+        }
+        // Ante fallo de red conservamos la sesión y devolvemos el error para mostrarlo.
+        throw error;
+      })
+      .finally(() => {
+        inFlightRefreshRef.current = null;
+      });
+
+    inFlightRefreshRef.current = request;
+    return request;
+  }, []);
 
   useEffect(() => {
     if (!session) return;
@@ -193,6 +212,8 @@ export function useAuth(): UseAuthResult {
       const current = Date.now();
       setNow(current);
       if (current >= session.expiresAt) {
+        inFlightRefreshRef.current = null;
+        sessionRef.current = null;
         persistSession(null);
         setSession(null);
         setNotice(IDLE_NOTICE);
@@ -214,6 +235,7 @@ export function useAuth(): UseAuthResult {
     remainingSeconds,
     notice,
     saveSession,
+    renewSession,
     logout,
     handleUnauthorized,
     clearNotice,

@@ -493,6 +493,27 @@ export function ClockIcon({ className = 'h-4 w-4' }: IconProps) {
   );
 }
 
+/** Icono de renovación circular para extender la sesión activa. */
+export function RefreshIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M21 12a9 9 0 0 0-15.36-6.36L3 8" />
+      <path d="M3 3v5h5" />
+      <path d="M3 12a9 9 0 0 0 15.36 6.36L21 16" />
+      <path d="M21 21v-5h-5" />
+    </svg>
+  );
+}
+
 /** Indicador giratorio discreto para botones durante una operación en curso. */
 export function SpinnerIcon({ className = 'h-4 w-4' }: IconProps) {
   return (

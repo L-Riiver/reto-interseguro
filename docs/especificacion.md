@@ -144,7 +144,7 @@ Ambos llevan `iat` y `jti`. Verificación: algoritmo fijo RS256, `iss` = `matrix
 
 Endpoints:
 - `POST /api/v1/auth/token` (Go, público): `{ "username", "password" }` → `200 { "accessToken", "tokenType": "Bearer", "expiresIn": 900 }`; credenciales malas → 401.
-- `POST /api/v1/auth/refresh` (Go, con token de usuario vigente): devuelve otro token de 15 min con la misma forma. El frontend lo llama solo cuando hay actividad (como mucho una vez por minuto), así la sesión se cierra tras 15 min sin uso (D12). Rate limit 30 por minuto.
+- `POST /api/v1/auth/refresh` (Go, con token de usuario vigente): devuelve otro token de 15 min con la misma forma. El frontend lo llama con cada acción real o con el botón "Extender" (por acción, como mucho una vez por minuto salvo en los últimos 2 min), así la sesión se cierra tras 15 min sin uso (D12). Rate limit 30 por minuto.
 - Rutas protegidas con `Authorization: Bearer <token>`: `POST /api/v1/matrices/qr`, `POST /api/v1/matrices/rotate` (Go) y `POST /api/v1/statistics` (Node). Sin token o con token inválido → 401 problem+json con cabecera `WWW-Authenticate: Bearer`.
 - Públicos: `/health`, `/ready` y el preflight `OPTIONS`.
 - `/rotate` envía a Node `{ "matrices": [ { "name": "rotated", "values": ... } ] }` y añade `statistics` a su respuesta, igual que `/qr` con Q y R.
