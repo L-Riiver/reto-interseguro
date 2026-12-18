@@ -9,16 +9,15 @@ Estado vivo del proyecto. Todo agente lo lee al empezar y lo actualiza al termin
 
 ## Siguiente paso
 
-1. **Revisar el frontend en el navegador** (`frontend/`, construido por Gemini, compila con `npm run build` pero nadie lo vio todavía): `docker compose up --build`, luego `cd frontend && npm ci && npm run dev` y abrir http://localhost:5173. Probar login, QR con paso a paso, rotación, panel de estadísticas directo y errores. Pulir lo que haga falta.
-2. **Render (Patrick)**: cargar los secretos (ver Bloqueos), aplicar el Blueprint para crear `matrix-frontend` y poner su URL en `ALLOWED_ORIGINS` de ambos servicios.
-3. Fase de pruebas con el módulo completo (lista abajo).
+1. **Fase de pruebas** con el módulo completo (lista abajo). Es lo único P0 sin hacer.
+2. Frontend en producción (https://matrix-frontend-7ug8.onrender.com): Patrick lo está usando; anotar aquí lo que haya que pulir.
+3. README completo y `docs/decisiones.md` completo.
 
 ## Bloqueos
 
-- **Render necesita secretos (Patrick)**: desde la fase 3, matrix-api no arranca sin `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` y `DEMO_PASSWORD`, y statistics-api necesita `JWT_PUBLIC_KEY`. Hasta cargarlos, Render mantiene la versión anterior y el nuevo despliegue falla. Pasos: `node scripts/generate-keys.mjs` (escribe `.env`), copiar los valores sin comillas en Environment de cada servicio, definir `DEMO_PASSWORD` y `ALLOWED_ORIGINS`.
+Ninguno. Los secretos de Render se cargaron el 17/12 (claves generadas con `scripts/generate-keys.mjs`).
 
-
-- Confirmar en Render que matrix-api tiene `STATISTICS_API_URL=https://statistics-api-782p.onrender.com` (se comprueba en la fase 3, cuando Go llame a Node).
+- Confirmar que el QR en el frontend de producción muestra estadísticas: prueba que `STATISTICS_API_URL` de matrix-api apunta bien a statistics-api.
 
 ## Revisión de la fase 1 (17/12)
 
@@ -56,9 +55,9 @@ Segunda revisión, con Gemini vía `agy`: 10 hallazgos verificados y aplicados (
 - [x] `POST /api/v1/statistics` con validación zod y errores RFC 9457 (400, 404, 413, 422, 500)
 
 ### Fase 3. Integración y seguridad (P0)
-- [ ] Cliente Go hacia Node con timeout, 502 y 504, `X-Request-Id`
-- [ ] JWT RS256: `scripts/generate-keys`, `POST /api/v1/auth/token`, middleware en ambos, token de servicio
-- [ ] helmet, rate limit, CORS por `ALLOWED_ORIGINS`
+- [x] Cliente Go hacia Node con timeout, 502 y 504, `X-Request-Id`
+- [x] JWT RS256: `scripts/generate-keys`, `POST /api/v1/auth/token`, middleware en ambos, token de servicio
+- [x] helmet, rate limit, CORS por `ALLOWED_ORIGINS`
 
 ### Fase de pruebas (P0, con el módulo completo y prompts precisos)
 - [ ] Go: tabla de casos de Givens (1x1, 1xn, mx1, cuadrada, alta, ancha, cero, rango deficiente, valores 1e150, ya triangular), propiedades Q·R ≈ A, QᵀQ ≈ I, R triangular con ceros exactos, diagonal de R ≥ 0, oráculo gonum
@@ -67,11 +66,11 @@ Segunda revisión, con Gemini vía `agy`: 10 hallazgos verificados y aplicados (
 - [ ] Integración Go → Node con `httptest.Server` (ok, 500, timeout) y JWT
 
 ### Fase 4. Entrega (P0)
-- [ ] Despliegue final en Render con secretos cargados
+- [x] Despliegue en Render con secretos cargados: los tres servicios en línea (falta el redespliegue final tras las pruebas)
 - [ ] README completo, `docs/decisiones.md` completo
 
 ### Fase 5. Extras (P1 y P2)
-- [ ] Frontend (Vite + React + TS) que consume ambas APIs, paso a paso de Givens
+- [x] Frontend (Vite + React + TS) que consume ambas APIs, paso a paso de Givens: https://matrix-frontend-7ug8.onrender.com
 - [ ] OpenAPI 3.1 de ambos servicios
 - [ ] `/ready`, fuzzing, benchmarks, `mode=reduced`, smoke test en CI
 
@@ -87,3 +86,4 @@ Una línea por sesión: fecha, PC o agente, qué se hizo, qué quedó pendiente.
 - 17/12 18:10, Claude Code + Gemini (agy, gemini-4-neon): revisión externa del proyecto; Go corregido por Claude, Node por Gemini, diff revisado; typecheck, build, vet y humo con compose correctos.
 - 17/12 19:00, Claude Code + Gemini (agy): fase 3 implementada y probada con compose; frontend en curso con Gemini (gemini-4-neon-xhigh), subido a medias para continuar en otra PC.
 - 17/12 19:20, Gemini (agy) terminó el frontend: compila y tipa sin errores; falta revisarlo en el navegador. CI arreglada (la prueba de /health de Node necesitaba config).
+- 17/12, Claude Code: `.env` con claves JWT y contraseña demo generado en local; humo en Render correcto (health, ready, 401 sin token o con token falso, CORS solo para el frontend de producción, el bundle apunta a las APIs de Render). El login autenticado lo probó Patrick desde el frontend.
