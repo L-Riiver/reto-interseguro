@@ -9,7 +9,7 @@ Estado vivo del proyecto. Todo agente lo lee al empezar y lo actualiza al termin
 
 ## Siguiente paso
 
-1. **Fase de pruebas**: Givens listo (ver resumen abajo). Siguen: rotación, resto de parseo y handlers de Go, estadísticas y rutas de Node, e integración Go → Node con JWT. Es lo único P0 sin hacer.
+1. **Fase de pruebas**: Givens listo (ver resumen abajo). Siguen: rotación, resto de parseo y handlers de Go, e integración Go → Node con JWT. Node ya está completo. Es lo único P0 sin hacer.
 2. Frontend rediseñado con el diseño de Stitch (`docs/diseno/stitch/`, paleta Interseguro, sin textos técnicos). Build correcto y login revisado en local; falta revisar en el navegador las pantallas con sesión iniciada (QR, paso a paso, estadísticas).
 3. README completo y `docs/decisiones.md` completo.
 
@@ -90,12 +90,24 @@ Registradas en `docs/decisiones.md` D13 a D16.
 | Go, Givens | `internal/qr/givens_test.go` | 167 (QR-001 a QR-005, más D13, D14 y D16) | listo |
 | Go, parseo: solo límites nuevos | `internal/matrix/parse_test.go` | 9 | parcial, faltan forma, null y JSON mal formado |
 | Go, handlers: solo reglas nuevas | `internal/httpapi/matrices_test.go` | 14 (más 6 previas de salud y refresh) | parcial, faltan 400, 415, 502, 504 |
-| Node, límites | `test/limits.test.ts` | 6 (más 1 previa de salud) | parcial, faltan estadísticas y rutas |
+| Node, límites | `test/limits.test.ts` | 6 | listo |
+| Node, estadísticas (unitarias) | `test/statistics.test.ts` | 28 (STAT-001 a STAT-004) | listo |
+| Node, rutas (supertest) | `test/routes.test.ts` | 42 (ROUTE-001 a ROUTE-004, más 413 y 404) | listo |
 | Go, rotación | sin archivo | 0 | pendiente |
 | Go, JWT y cliente a Node | sin archivo | 0 (hay pruebas de refresh) | pendiente |
-| Node, estadísticas y supertest | sin archivo | 0 | pendiente |
 
 Cobertura de Go: `qr` 91 %, `httpapi` 66 %, `matrix` 32 %. Las pruebas de Givens se validaron con 12 mutaciones sobre una copia (rotaciones sin omitir, sin cero exacto, sin normalizar signos, sin Hypot, sin limpiar `-0`, sin anular pivotes, umbral global, sin límite de valor, presupuesto ignorado, body fijo): las 12 fallan como deben.
+
+## Pendientes de decisión (pruebas de Node, 18/12)
+
+Comportamientos de `statistics-api` comprobados al probar, que la especificación no fija. No se afirman en las pruebas.
+
+1. **Orden de parseo y autenticación**: `express.json` corre antes del 401, así que sin token un JSON malformado da 400 y un cuerpo grande da 413, y un cliente anónimo hace parsear hasta `BODY_LIMIT_MB` (8). Falta decidir si la autenticación debe ir antes del parseo.
+2. **Desborde intermedio**: `[1e308, 1e308, -1e308, -1e308]` da suma NaN (Inf - Inf) y respondería 422, aunque la suma exacta es 0. D9 solo habla de resultados que desbordan.
+3. **Piso absoluto de la diagonal**: toda matriz con valores menores o iguales a la tolerancia (por ejemplo cuatro `1e-10`) es diagonal. Es consecuencia de `tol x max(1, maxAbs)`; falta confirmar que es lo buscado.
+4. **`sub` obligatorio**: `auth.ts` exige `sub` no vacío; la especificación 2.5.1 no lo lista entre las verificaciones, aunque ambos tokens lo llevan.
+5. **Nombres repetidos**: dos matrices con el mismo `name` se aceptan y `diagonalMatrices` repite el nombre.
+6. **Sin cobertura**: rate limit 429, CORS de peticiones reales y formato del `X-Request-Id` entrante inválido. Están en la especificación pero no se pidieron en este bloque. Node no emite 403, 502 ni 504, que solo aplican a Go.
 
 ## Bitácora
 
@@ -115,3 +127,4 @@ Una línea por sesión: fecha, PC o agente, qué se hizo, qué quedó pendiente.
 - 17/12, Claude Code: la renovación cuenta también mover el ratón y el scroll, renueva sin esperar el minuto cuando faltan menos de 2 min, y el reloj solo aparece como aviso en esos 2 min. Probado en local con una API simulada.
 - 18/12, Claude Code: `internal/qr/givens_test.go` (QR-001 a QR-005: formas, casos especiales, invariantes, oráculo gonum, desborde y pasos 10x10). gonum v0.17.0 no estaba en `go.mod`: se agregó solo para pruebas. Verificado con mutaciones sobre una copia (6 de 6 detectadas). Quedan 4 pendientes de decisión arriba.
 - 18/12, Claude Code: decisiones de Patrick aplicadas (D13 a D16): ceros sin signo, `includeSteps` por memoria, límites configurables en Go y Node, límite de valor 1e150 y pivotes de ruido a 0 con `notes`. Pruebas nuevas en `qr`, `matrix`, `httpapi` y Node; las 12 mutaciones fallan. Falta redesplegar en Render (variables nuevas con valores por defecto, no hace falta cargarlas) y que el frontend muestre `notes`.
+- 18/12, Claude Code: bloque 2 de pruebas, Node completo: `statistics.test.ts` (28), `routes.test.ts` (42) y `limits.test.ts` (6), 77 en total con la prueba de salud previa. 12 mutaciones sobre una copia: 11 fallan como deben y 1 es equivalente (HS256 en la lista de algoritmos, que `jose` rechaza igual con clave RSA); una detectó un hueco, el piso `max(1, ...)`, ya cubierto. 6 pendientes de decisión arriba.
