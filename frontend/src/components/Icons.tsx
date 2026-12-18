@@ -514,6 +514,25 @@ export function RefreshIcon({ className = 'h-4 w-4' }: IconProps) {
   );
 }
 
+/** Icono de arrastre de 6 puntos para mover celdas, filas o columnas. */
+export function GripDotsIcon({ className = 'h-3.5 w-3.5' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="currentColor"
+      className={className}
+      aria-hidden="true"
+    >
+      <circle cx="5.5" cy="3.5" r="1.2" />
+      <circle cx="10.5" cy="3.5" r="1.2" />
+      <circle cx="5.5" cy="8" r="1.2" />
+      <circle cx="10.5" cy="8" r="1.2" />
+      <circle cx="5.5" cy="12.5" r="1.2" />
+      <circle cx="10.5" cy="12.5" r="1.2" />
+    </svg>
+  );
+}
+
 /** Indicador giratorio discreto para botones durante una operación en curso. */
 export function SpinnerIcon({ className = 'h-4 w-4' }: IconProps) {
   return (
