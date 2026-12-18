@@ -9,7 +9,7 @@ Estado vivo del proyecto. Todo agente lo lee al empezar y lo actualiza al termin
 
 ## Siguiente paso
 
-1. **Fase de pruebas**: Givens listo; siguen rotación, parseo y handlers de Go, estadísticas y rutas de Node, e integración Go → Node (lista abajo). Es lo único P0 sin hacer.
+1. **Fase de pruebas**: Givens listo (ver resumen abajo). Siguen: rotación, resto de parseo y handlers de Go, estadísticas y rutas de Node, e integración Go → Node con JWT. Es lo único P0 sin hacer.
 2. Frontend rediseñado con el diseño de Stitch (`docs/diseno/stitch/`, paleta Interseguro, sin textos técnicos). Build correcto y login revisado en local; falta revisar en el navegador las pantallas con sesión iniciada (QR, paso a paso, estadísticas).
 3. README completo y `docs/decisiones.md` completo.
 
@@ -74,14 +74,28 @@ Segunda revisión, con Gemini vía `agy`: 10 hallazgos verificados y aplicados (
 - [ ] OpenAPI 3.1 de ambos servicios
 - [ ] `/ready`, fuzzing, benchmarks, `mode=reduced`, smoke test en CI
 
-## Pendientes de decisión (pruebas de Givens)
+## Decisiones de Patrick sobre Givens (18/12), ya aplicadas
 
-Comportamientos de `internal/qr` que el código tiene pero la especificación no fija. No se prueban hasta decidir.
+Registradas en `docs/decisiones.md` D13 a D16.
 
-1. **`-0` en R antes de serializar**: `normalizeSigns` invierte la fila entera, así que los ceros bajo la diagonal quedan como `-0` (por ejemplo `[[1,0],[0,-1]]`), y una entrada `-0` deja la diagonal en `-0`. D9 lo limpia en `matrix.ToRows`. Falta decidir si `qr` debe devolver `+0`. Hoy se prueba `== 0` en `qr` y ausencia de `-0` tras `ToRows`.
-2. **Error por desborde y límite 10x10**: `Factorize` no devuelve error y `MaxStepsDimension` dice que el paquete no lo impone; ambos los resuelve `httpapi/matrices.go` (422). Las pruebas de 11x11 y del 422 pertenecen a `httpapi`. Falta decidir si se mantiene así.
-3. **Umbral de desborde**: "cerca de 1.7e308" no es un valor exacto; `[[1e308],[1e308]]` no desborda (R = 1.41e308), `[[1.7e308],[1.7e308]]` sí. Con desborde, Q y R salen en ceros finitos y solo `ReconstructionError` (NaN) lo delata.
-4. **Rango deficiente**: la diagonal puede quedar en un residuo (2.2e-16) en lugar de 0 exacto, y las columnas extra de Q (m > n) no son únicas. Solo se prueban las invariantes.
+1. Ceros sin signo en Q y R (D13).
+2. `includeSteps` por presupuesto de memoria (`MAX_STEPS_MB`) y dimensión, matrices y cuerpo configurables, en lugar del tope fijo de 10x10 (D14).
+3. Límite de valor absoluto 1e150 con mensaje que explica que evita errores de cálculo (D15).
+4. Pivotes de ruido fijados en 0 y avisados en `notes` (D16).
+
+## Resumen de la fase de pruebas (18/12)
+
+| Área | Archivo | Pruebas | Estado |
+|---|---|---|---|
+| Go, Givens | `internal/qr/givens_test.go` | 167 (QR-001 a QR-005, más D13, D14 y D16) | listo |
+| Go, parseo: solo límites nuevos | `internal/matrix/parse_test.go` | 9 | parcial, faltan forma, null y JSON mal formado |
+| Go, handlers: solo reglas nuevas | `internal/httpapi/matrices_test.go` | 14 (más 6 previas de salud y refresh) | parcial, faltan 400, 415, 502, 504 |
+| Node, límites | `test/limits.test.ts` | 6 (más 1 previa de salud) | parcial, faltan estadísticas y rutas |
+| Go, rotación | sin archivo | 0 | pendiente |
+| Go, JWT y cliente a Node | sin archivo | 0 (hay pruebas de refresh) | pendiente |
+| Node, estadísticas y supertest | sin archivo | 0 | pendiente |
+
+Cobertura de Go: `qr` 91 %, `httpapi` 66 %, `matrix` 32 %. Las pruebas de Givens se validaron con 12 mutaciones sobre una copia (rotaciones sin omitir, sin cero exacto, sin normalizar signos, sin Hypot, sin limpiar `-0`, sin anular pivotes, umbral global, sin límite de valor, presupuesto ignorado, body fijo): las 12 fallan como deben.
 
 ## Bitácora
 
@@ -100,3 +114,4 @@ Una línea por sesión: fecha, PC o agente, qué se hizo, qué quedó pendiente.
 - 17/12, Claude Code: sesión por inactividad (D12): `POST /api/v1/auth/refresh` en Go con pruebas y renovación por actividad en el frontend. Build del frontend correcto; Go sin compilar en esta PC (sin Go), lo valida la CI.
 - 17/12, Claude Code: la renovación cuenta también mover el ratón y el scroll, renueva sin esperar el minuto cuando faltan menos de 2 min, y el reloj solo aparece como aviso en esos 2 min. Probado en local con una API simulada.
 - 18/12, Claude Code: `internal/qr/givens_test.go` (QR-001 a QR-005: formas, casos especiales, invariantes, oráculo gonum, desborde y pasos 10x10). gonum v0.17.0 no estaba en `go.mod`: se agregó solo para pruebas. Verificado con mutaciones sobre una copia (6 de 6 detectadas). Quedan 4 pendientes de decisión arriba.
+- 18/12, Claude Code: decisiones de Patrick aplicadas (D13 a D16): ceros sin signo, `includeSteps` por memoria, límites configurables en Go y Node, límite de valor 1e150 y pivotes de ruido a 0 con `notes`. Pruebas nuevas en `qr`, `matrix`, `httpapi` y Node; las 12 mutaciones fallan. Falta redesplegar en Render (variables nuevas con valores por defecto, no hace falta cargarlas) y que el frontend muestre `notes`.

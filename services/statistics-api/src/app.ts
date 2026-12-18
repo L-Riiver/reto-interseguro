@@ -26,8 +26,9 @@ export function createApp(config: Config = loadConfig()): Express {
   app.use(requestIdMiddleware);
   app.use(helmet());
   app.use(createCorsMiddleware(config.allowedOrigins));
-  // 10 matrices de 100x100 en JSON ocupan unos 2.2 MB.
-  app.use(express.json({ limit: '3mb' }));
+  // El tamaño del cuerpo es el tope real de volumen; maxMatrices y maxDimension
+  // solo dan mensajes más claros cuando el cuerpo cabe pero excede la forma.
+  app.use(express.json({ limit: `${config.bodyLimitMb}mb` }));
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', service: serviceName });
@@ -42,7 +43,12 @@ export function createApp(config: Config = loadConfig()): Express {
     createStatisticsRateLimiter(),
     createAuthMiddleware(config.jwtPublicKey),
   );
-  app.use(createStatisticsRouter(config.diagonalTolerance));
+  app.use(
+    createStatisticsRouter(config.diagonalTolerance, {
+      maxMatrices: config.maxMatrices,
+      maxDimension: config.maxDimension,
+    }),
+  );
   app.use(notFoundHandler);
   app.use(errorHandler);
 

@@ -46,13 +46,13 @@ Cada decisión: contexto, decisión, alternativas descartadas y consecuencias. S
 
 - **Decisión**: `computeStatistics` recorre cada valor una sola vez y actualiza a la vez el acumulado global, el de su matriz y los máximos absolutos que deciden si es diagonal. La suma usa Kahan-Neumaier.
 - **Diagonal**: todo elemento fuera de la diagonal cumple |a| ≤ `DIAGONAL_TOLERANCE` × max(1, máximo absoluto de la matriz). La tolerancia es relativa para que el ruido de punto flotante de la QR (valores como 1e-17) no impida reconocer una diagonal. Vale para rectangulares; la matriz cero es diagonal.
-- **Límites**: hasta 10 matrices de hasta 100 x 100 por petición, fijos en `schema.ts`.
+- **Límites**: configurables por entorno en Node (D14); los valores por defecto son 20 matrices de hasta 250 x 250 y 8 MB de cuerpo.
 
 ## D9. Valores extremos sin errores 500
 
 - **Contexto**: JSON admite números hasta 1.7e308. Con valores desde 1e155, sumar cuadrados para la norma de Frobenius desborda a +Inf, los `checks` saldrían NaN y Go no puede serializarlos: la respuesta sería un 500 ante una entrada válida.
 - **Decisión**: las normas se acumulan con `math.Hypot` (sin desbordes intermedios). Si aun así Q, R o los `checks` no son finitos (entradas cercanas a 1.7e308), se responde 422 con un mensaje claro.
-- **Además**: `-0` se convierte en `0` al serializar, y `includeSteps` con matrices de más de 10x10 responde 422 en vez de omitir los pasos sin avisar.
+- **Además**: `-0` se convierte en `0` al serializar (desde D13 ya no sale de `qr`) y `includeSteps` que no cabe en el presupuesto responde 422 en vez de omitir los pasos sin avisar (D14 reemplaza el tope fijo de 10x10).
 
 ## D10. Mismas reglas de entrada y error en ambos servicios
 
@@ -73,6 +73,34 @@ Cada decisión: contexto, decisión, alternativas descartadas y consecuencias. S
 - **Decisión**: el token de usuario sigue durando 15 min, pero `POST /api/v1/auth/refresh` lo cambia por otro vigente. El frontend renueva solo con interacción real (clic, tecla, rueda o toque) y como mucho una vez por minuto. Sin uso nadie renueva y el token vence: el cierre por inactividad lo hace cumplir el servidor, no solo el navegador.
 - **Descartado**: refresh tokens de larga vida (más superficie para una demo sin base de datos ni revocación); solo un temporizador en el navegador (el token seguiría valiendo aunque la pestaña quede abierta sin uso); alargar el token (una filtración duraría más).
 - **Consecuencias**: un token robado vale como mucho 15 min sin renovar, igual que antes. No hay revocación: cerrar sesión borra el token del navegador.
+
+## D13. Ceros sin signo en Q y R
+
+- **Contexto**: `normalizeSigns` niega la fila entera de R, así que los ceros ya anulados bajo la diagonal quedaban como `-0`. Una entrada `-0` dejaba la diagonal en `-0`.
+- **Decisión**: `Factorize` entrega Q, R y los `RAfter` de cada paso con `+0` en todo cero (`cleanZeros`). El signo del cero se decide en un solo sitio.
+- **Consecuencias**: `ToRows` sigue convirtiendo `-0` por seguridad, pero ya no tiene trabajo en la QR.
+
+## D14. Límites por memoria y configurables, no por tamaño fijo
+
+- **Contexto**: `includeSteps` se limitaba a 10x10 y la dimensión a 100, valores pensados para una demo. El uso real (matrices grandes) pide más, mientras el servidor no se caiga.
+- **Decisión**: el costo de `includeSteps` se estima con `qr.StepsBytes` (una copia de R por rotación) y se compara con `MAX_STEPS_MB` (16 MiB por defecto, matrices densas de hasta unos 45x45). `MAX_DIMENSION` sube a 250 y el límite del body de Go se deriva de ella (`dimensión² x 32 bytes`). En Node, `MAX_DIMENSION` (250), `MAX_MATRICES` (20) y `BODY_LIMIT_MB` (8) son variables de entorno; el cuerpo es el tope real de volumen.
+- **Por qué memoria y no filas y columnas**: los pasos crecen con el cubo de la dimensión; una matriz ancha de 5x500 cuesta poco y una de 60x60 mucho.
+- **Descartado**: quitar los límites (un cliente puede agotar la RAM de un servicio de Render); mantener 10x10 (rechaza usos legítimos).
+- **Consecuencias**: el presupuesto se ajusta sin recompilar. `MAX_DIMENSION` de Node debe ser al menos el de Go, porque Go le envía Q de m x m. El frontend sigue limitando su editor a 10x10 y su panel directo a 10 matrices; es un tope de interfaz, no de la API.
+
+## D15. Límite de valor absoluto por elemento
+
+- **Contexto**: con valores cercanos a 1.7e308 la norma de una columna desborda float64: Q y R salen en ceros erróneos y solo el NaN de `reconstructionError` lo delata (D9 lo convertía en 422 al final).
+- **Decisión**: se rechaza con 422, antes de calcular, todo elemento con |valor| mayor que `MAX_ABS_VALUE` (1e150 por defecto, inclusivo). El mensaje nombra el elemento y dice que el límite existe para evitar errores de cálculo.
+- **Por qué 1e150**: sus cuadrados (1e300) aún caben, y con hasta miles de filas normas, productos y sumas quedan lejos de 1.8e308.
+- **Consecuencias**: la comprobación de no finitos de D9 queda como segunda defensa. El paquete `qr` no impone el límite: lo aplica `matrix.Parse`.
+
+## D16. Pivotes de ruido fijados en 0, con aviso
+
+- **Contexto**: con columnas dependientes la teoría da R[k][k] = 0, pero el cálculo dejaba un residuo (2.2e-16) que parecía un pivote real.
+- **Decisión**: tras normalizar signos, un pivote se fija en 0 si no supera `max(m, n) x epsilon x ‖columna k de A‖`, el criterio de rango numérico de NumPy y LAPACK aplicado por columna. `Result.ZeroedPivots` lo registra y la respuesta añade `notes` con el pivote y su valor original. Si el algoritmo ya deja 0 exacto, no hay cambio ni nota.
+- **Por qué por columna**: un umbral global anularía pivotes legítimos en matrices con columnas de escalas muy distintas (`diag(1e20, 1)` conserva su 1).
+- **Consecuencias**: el resultado difiere del cálculo puro en un valor del tamaño del error de redondeo, así que `Q·R` sigue igualando A. Cambia el contrato de respuesta: `notes` es un campo nuevo y opcional.
 
 ## Pendientes de registrar
 

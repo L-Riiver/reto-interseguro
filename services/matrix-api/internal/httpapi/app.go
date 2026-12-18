@@ -15,6 +15,7 @@ import (
 
 	"matrix-api/internal/auth"
 	"matrix-api/internal/config"
+	"matrix-api/internal/matrix"
 	"matrix-api/internal/statistics"
 )
 
@@ -34,12 +35,26 @@ type Deps struct {
 	Statistics StatisticsService
 }
 
+// minBodyLimit es el tope mínimo del body: 1 MiB.
+const minBodyLimit = 1 << 20
+
+// bytesPerNumber es una cota del texto de un número en JSON (por ejemplo
+// "-1.2345678901234567e+150," ocupa 25 bytes).
+const bytesPerNumber = 32
+
+// bodyLimit deriva el límite del body de la dimensión máxima: una matriz de
+// maxDimension x maxDimension siempre cabe y nada mucho mayor pasa. Así subir
+// MAX_DIMENSION no obliga a tocar otro valor ni deja un límite desfasado.
+func bodyLimit(maxDimension int) int {
+	return max(minBodyLimit, maxDimension*maxDimension*bytesPerNumber+64<<10)
+}
+
 // NewApp construye la aplicación Fiber con sus rutas y middlewares.
 // Se separa de main para poder probarla con app.Test sin abrir un puerto.
 func NewApp(cfg config.Config, logger *slog.Logger, deps Deps) *fiber.App {
 	app := fiber.New(fiber.Config{
 		AppName:      serviceName,
-		BodyLimit:    1 << 20, // 1 MiB: una matriz de 100x100 cabe con holgura
+		BodyLimit:    bodyLimit(cfg.MaxDimension),
 		ErrorHandler: errorHandler(logger),
 		// Sin estos límites un cliente lento puede retener conexiones sin fin.
 		// La escritura incluye la espera a statistics-api, así que le da margen.
@@ -76,7 +91,11 @@ func NewApp(cfg config.Config, logger *slog.Logger, deps Deps) *fiber.App {
 	// renueva vence a los 15 minutos y eso es el cierre por inactividad.
 	api.Post("/auth/refresh", rateLimit(30), requireAuth(deps.Auth), tokens.refresh)
 
-	matrices := matrixHandlers{maxDimension: cfg.MaxDimension, statistics: deps.Statistics}
+	matrices := matrixHandlers{
+		limits:        matrix.Limits{MaxDimension: cfg.MaxDimension, MaxAbsValue: cfg.MaxAbsValue},
+		maxStepsBytes: int64(cfg.MaxStepsMB) << 20,
+		statistics:    deps.Statistics,
+	}
 	protected := api.Group("/matrices", rateLimit(60), requireAuth(deps.Auth))
 	protected.Post("/qr", matrices.factorize)
 	protected.Post("/rotate", matrices.rotate)

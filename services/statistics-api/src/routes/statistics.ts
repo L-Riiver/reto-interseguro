@@ -1,16 +1,19 @@
 import { Router } from 'express';
 import { OutOfRangeError, UnsupportedMediaTypeError, ValidationError } from '../errors.ts';
 import { computeStatistics, hasFiniteStatistics } from '../statistics/computeStatistics.ts';
-import { statisticsBodySchema } from '../statistics/schema.ts';
+import { createStatisticsBodySchema } from '../statistics/schema.ts';
+import type { InputLimits } from '../statistics/schema.ts';
 
 /**
  * Router de estadísticas. Solo traduce HTTP: valida el cuerpo y delega el
  * cálculo en la función pura, para poder probar la lógica sin Express.
  *
  * @param diagonalTolerance Tolerancia relativa para detectar matrices diagonales.
+ * @param limits Máximo de matrices y de filas y columnas por petición.
  */
-export function createStatisticsRouter(diagonalTolerance: number): Router {
+export function createStatisticsRouter(diagonalTolerance: number, limits: InputLimits): Router {
   const router = Router();
+  const statisticsBodySchema = createStatisticsBodySchema(limits);
 
   router.post('/api/v1/statistics', (req, res) => {
     if (!req.is('application/json')) throw new UnsupportedMediaTypeError();

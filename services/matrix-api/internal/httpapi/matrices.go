@@ -24,8 +24,10 @@ const errOutOfRange = "los valores de la matriz son demasiado grandes: el result
 
 // matrixHandlers agrupa los endpoints de matrices y su configuración.
 type matrixHandlers struct {
-	maxDimension int
-	statistics   StatisticsService
+	limits matrix.Limits
+	// maxStepsBytes es la memoria máxima que puede ocupar includeSteps.
+	maxStepsBytes int64
+	statistics    StatisticsService
 }
 
 // dimensions describe el tamaño de una matriz en las respuestas.
@@ -61,6 +63,9 @@ type qrResponse struct {
 	// omitzero: ausente si no se pidieron pasos (nil); [] si se pidieron y
 	// la matriz no necesitó rotaciones (ya era triangular superior).
 	Rotations []rotationStep `json:"rotations,omitzero"`
+	// Notes avisa de los cambios que la API hizo sobre el resultado puro del
+	// algoritmo. Ausente si no hubo ninguno.
+	Notes []string `json:"notes,omitempty"`
 	// Statistics es la respuesta de statistics-api sobre Q y R, sin cambios.
 	Statistics json.RawMessage `json:"statistics"`
 }
@@ -91,9 +96,12 @@ func (h matrixHandlers) factorize(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if includeSteps && (a.Rows > qr.MaxStepsDimension || a.Cols > qr.MaxStepsDimension) {
+	// Los pasos guardan una copia de R por rotación: el límite es de memoria,
+	// no de tamaño, para aceptar matrices grandes mientras el servidor aguante.
+	if need := qr.StepsBytes(a.Rows, a.Cols); includeSteps && need > h.maxStepsBytes {
 		return newProblem(http.StatusUnprocessableEntity, fmt.Sprintf(
-			"includeSteps admite matrices de hasta %dx%d", qr.MaxStepsDimension, qr.MaxStepsDimension))
+			"includeSteps no admite una matriz de %dx%d: guardar los pasos ocuparía unos %.1f MiB y el máximo es %.1f MiB",
+			a.Rows, a.Cols, mib(need), mib(h.maxStepsBytes)))
 	}
 
 	result := qr.Factorize(a, qr.Options{Reduced: mode == "reduced", RecordSteps: includeSteps})
@@ -116,12 +124,27 @@ func (h matrixHandlers) factorize(c fiber.Ctx) error {
 		Q:          q,
 		R:          r,
 		Checks:     qrChecks{ReconstructionError: checks.ReconstructionError, OrthogonalityError: checks.OrthogonalityError},
+		Notes:      zeroedPivotNotes(result.ZeroedPivots),
 		Statistics: stats,
 	}
 	if includeSteps {
 		response.Rotations = toRotationSteps(result.Rotations)
 	}
 	return c.JSON(response)
+}
+
+func mib(bytes int64) float64 { return float64(bytes) / (1 << 20) }
+
+// zeroedPivotNotes explica al cliente cada pivote de R que se fijó en 0.
+// Se informa porque el valor devuelto difiere del que salió del cálculo.
+func zeroedPivotNotes(pivots []qr.ZeroedPivot) []string {
+	var notes []string
+	for _, p := range pivots {
+		notes = append(notes, fmt.Sprintf(
+			"R[%[1]d][%[1]d] valía %[2]g, solo ruido de redondeo, y se fijó en 0: la columna %[1]d depende linealmente de las anteriores",
+			p.Index, p.Value))
+	}
+	return notes
 }
 
 // rotate maneja POST /api/v1/matrices/rotate.
@@ -190,7 +213,7 @@ func (h matrixHandlers) readMatrix(c fiber.Ctx) (matrix.Matrix, error) {
 		return matrix.Matrix{}, newProblem(http.StatusUnsupportedMediaType, "el body debe ser application/json")
 	}
 
-	a, err := matrix.Parse(c.Body(), h.maxDimension)
+	a, err := matrix.Parse(c.Body(), h.limits)
 	var validationErr *matrix.ValidationError
 	switch {
 	case err == nil:

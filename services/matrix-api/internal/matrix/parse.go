@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"reflect"
 	"strings"
 )
@@ -22,6 +23,24 @@ type ValidationError struct {
 
 func (e *ValidationError) Error() string { return e.Reason }
 
+// DefaultMaxAbsValue es el valor absoluto máximo que se acepta en un elemento.
+//
+// El límite existe para evitar errores de cálculo: la QR suma cuadrados al
+// calcular normas, y con valores cercanos a 1.7e308 el resultado desborda
+// float64 y deja de ser representable (JSON no admite infinitos). Con 1e150 y
+// matrices de hasta miles de filas, normas, productos y sumas quedan lejos del
+// desborde.
+const DefaultMaxAbsValue = 1e150
+
+// Limits son los topes de entrada de una matriz. Un valor cero desactiva el
+// tope correspondiente.
+type Limits struct {
+	// MaxDimension es el máximo de filas y de columnas.
+	MaxDimension int
+	// MaxAbsValue es el valor absoluto máximo de cada elemento.
+	MaxAbsValue float64
+}
+
 // request es la forma canónica del body: {"matrix": [[...]]}.
 type request struct {
 	Matrix [][]*float64 `json:"matrix"`
@@ -37,7 +56,7 @@ type request struct {
 //
 // Los elementos se leen como *float64 para detectar null: con float64
 // directo, encoding/json convierte null en 0 sin avisar.
-func Parse(body []byte, maxDimension int) (Matrix, error) {
+func Parse(body []byte, limits Limits) (Matrix, error) {
 	trimmed := bytes.TrimSpace(body)
 	if len(trimmed) == 0 {
 		return Matrix{}, fmt.Errorf("%w: el body está vacío", ErrMalformed)
@@ -62,7 +81,7 @@ func Parse(body []byte, maxDimension int) (Matrix, error) {
 		return Matrix{}, fmt.Errorf("%w: se esperaba un array de arrays o un objeto con \"matrix\"", ErrMalformed)
 	}
 
-	return fromRows(rows, maxDimension)
+	return fromRows(rows, limits)
 }
 
 // decodeStrict rechaza campos desconocidos y datos extra después del JSON.
@@ -106,7 +125,7 @@ func describeJSONError(err error) string {
 }
 
 // fromRows valida forma, tamaño y valores, y copia a una Matrix plana.
-func fromRows(rows [][]*float64, maxDimension int) (Matrix, error) {
+func fromRows(rows [][]*float64, limits Limits) (Matrix, error) {
 	if len(rows) == 0 {
 		return Matrix{}, &ValidationError{Reason: "la matriz no tiene filas"}
 	}
@@ -114,10 +133,10 @@ func fromRows(rows [][]*float64, maxDimension int) (Matrix, error) {
 	if cols == 0 {
 		return Matrix{}, &ValidationError{Reason: "la fila 0 está vacía"}
 	}
-	if len(rows) > maxDimension || cols > maxDimension {
+	if limits.MaxDimension > 0 && (len(rows) > limits.MaxDimension || cols > limits.MaxDimension) {
 		return Matrix{}, &ValidationError{Reason: fmt.Sprintf(
 			"la matriz es de %dx%d y el máximo es %d filas y %d columnas",
-			len(rows), cols, maxDimension, maxDimension)}
+			len(rows), cols, limits.MaxDimension, limits.MaxDimension)}
 	}
 
 	m := New(len(rows), cols)
@@ -130,6 +149,11 @@ func fromRows(rows [][]*float64, maxDimension int) (Matrix, error) {
 		for j, value := range row {
 			if value == nil {
 				return Matrix{}, &ValidationError{Reason: fmt.Sprintf("el elemento [%d][%d] es null", i, j)}
+			}
+			if limits.MaxAbsValue > 0 && math.Abs(*value) > limits.MaxAbsValue {
+				return Matrix{}, &ValidationError{Reason: fmt.Sprintf(
+					"el elemento [%d][%d] vale %g y el valor absoluto máximo es %g: el límite evita errores de cálculo por desborde de float64",
+					i, j, *value, limits.MaxAbsValue)}
 			}
 			m.Set(i, j, *value)
 		}

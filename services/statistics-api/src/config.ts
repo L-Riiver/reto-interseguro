@@ -8,6 +8,12 @@ export interface Config {
   jwtPublicKey: string;
   /** Orígenes permitidos para CORS, leídos desde ALLOWED_ORIGINS. */
   allowedOrigins: string[];
+  /** Máximo de filas y de columnas por matriz. Debe ser al menos el de matrix-api. */
+  maxDimension: number;
+  /** Máximo de matrices por petición. */
+  maxMatrices: number;
+  /** Tamaño máximo del cuerpo JSON, en MB. Es el tope real de volumen. */
+  bodyLimitMb: number;
 }
 
 /** Puerto HTTP por defecto cuando PORT no está definido. */
@@ -15,6 +21,14 @@ export const DEFAULT_PORT = 3000;
 
 /** Tolerancia por defecto: suficiente para el ruido de punto flotante de una QR. */
 export const DEFAULT_DIAGONAL_TOLERANCE = 1e-9;
+
+/**
+ * Límites de entrada por defecto. Cubren la Q y la R de la matriz más grande
+ * que acepta matrix-api (250x250): dos matrices de 250x250 pesan unos 2.5 MB.
+ */
+export const DEFAULT_MAX_DIMENSION = 250;
+export const DEFAULT_MAX_MATRICES = 20;
+export const DEFAULT_BODY_LIMIT_MB = 8;
 
 const PEM_PUBLIC_KEY_HEADER = '-----BEGIN PUBLIC KEY-----';
 
@@ -36,6 +50,21 @@ function parseDiagonalTolerance(raw: string | undefined): number {
   const value = Number(raw);
   if (!Number.isFinite(value) || value <= 0) {
     throw new Error('DIAGONAL_TOLERANCE debe ser un número positivo');
+  }
+  return value;
+}
+
+function parsePositiveInteger(
+  name: string,
+  raw: string | undefined,
+  fallback: number,
+): number {
+  if (raw === undefined || raw.trim() === '') {
+    return fallback;
+  }
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error(`${name} debe ser un entero positivo`);
   }
   return value;
 }
@@ -72,5 +101,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     diagonalTolerance: parseDiagonalTolerance(env.DIAGONAL_TOLERANCE),
     jwtPublicKey: parseJwtPublicKey(env.JWT_PUBLIC_KEY),
     allowedOrigins: parseAllowedOrigins(env.ALLOWED_ORIGINS),
+    maxDimension: parsePositiveInteger('MAX_DIMENSION', env.MAX_DIMENSION, DEFAULT_MAX_DIMENSION),
+    maxMatrices: parsePositiveInteger('MAX_MATRICES', env.MAX_MATRICES, DEFAULT_MAX_MATRICES),
+    bodyLimitMb: parsePositiveInteger('BODY_LIMIT_MB', env.BODY_LIMIT_MB, DEFAULT_BODY_LIMIT_MB),
   };
 }

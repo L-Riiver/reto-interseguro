@@ -4,10 +4,13 @@ package config
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"matrix-api/internal/matrix"
 )
 
 // Config agrupa los valores que el servicio necesita para arrancar.
@@ -20,6 +23,11 @@ type Config struct {
 	StatisticsTimeout time.Duration
 	// MaxDimension es el máximo de filas y de columnas aceptado por matriz.
 	MaxDimension int
+	// MaxAbsValue es el valor absoluto máximo de cada elemento. Evita
+	// desbordes de float64 durante el cálculo.
+	MaxAbsValue float64
+	// MaxStepsMB es la memoria que puede ocupar includeSteps por petición, en MiB.
+	MaxStepsMB int
 	// JWTPrivateKey y JWTPublicKey son PEM; la privada firma, la pública verifica.
 	JWTPrivateKey string
 	JWTPublicKey  string
@@ -36,7 +44,15 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	maxDimension, err := intFromEnv("MAX_DIMENSION", 100)
+	maxDimension, err := intFromEnv("MAX_DIMENSION", 250)
+	if err != nil {
+		return Config{}, err
+	}
+	maxAbsValue, err := floatFromEnv("MAX_ABS_VALUE", matrix.DefaultMaxAbsValue)
+	if err != nil {
+		return Config{}, err
+	}
+	maxStepsMB, err := intFromEnv("MAX_STEPS_MB", 16)
 	if err != nil {
 		return Config{}, err
 	}
@@ -46,6 +62,8 @@ func Load() (Config, error) {
 		StatisticsAPIURL:  stringFromEnv("STATISTICS_API_URL", "http://localhost:3000"),
 		StatisticsTimeout: time.Duration(timeoutMs) * time.Millisecond,
 		MaxDimension:      maxDimension,
+		MaxAbsValue:       maxAbsValue,
+		MaxStepsMB:        maxStepsMB,
 		JWTPrivateKey:     pemFromEnv("JWT_PRIVATE_KEY"),
 		JWTPublicKey:      pemFromEnv("JWT_PUBLIC_KEY"),
 		DemoUsername:      stringFromEnv("DEMO_USERNAME", "demo"),
@@ -95,6 +113,18 @@ func intFromEnv(key string, fallback int) (int, error) {
 	value, err := strconv.Atoi(raw)
 	if err != nil || value <= 0 {
 		return 0, fmt.Errorf("%s debe ser un entero positivo, se recibió %q", key, raw)
+	}
+	return value, nil
+}
+
+func floatFromEnv(key string, fallback float64) (float64, error) {
+	raw, ok := os.LookupEnv(key)
+	if !ok || raw == "" {
+		return fallback, nil
+	}
+	value, err := strconv.ParseFloat(raw, 64)
+	if err != nil || value <= 0 || math.IsInf(value, 0) || math.IsNaN(value) {
+		return 0, fmt.Errorf("%s debe ser un número positivo y finito, se recibió %q", key, raw)
 	}
 	return value, nil
 }

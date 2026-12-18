@@ -50,8 +50,10 @@ El PDF habla de "rotación" cuatro veces (arquitectura Go, arquitectura Node, l�
 - Funciona para **cualquier forma m×n**, incluidas matrices anchas (m < n).
 - Devuelve **Q completa (m×m) y R (m×n)**. Soporta `mode=reduced` (Q m×k, R k×n, k = min(m, n)) como extra.
 - Normaliza signos para que la diagonal de R sea ≥ 0 (cambia el signo de la fila de R y de la columna de Q). Con rango completo, la QR queda única.
+- R y Q solo contienen ceros sin signo: nunca `-0` (D13).
+- Si un pivote de R es solo ruido de redondeo (columna dependiente de las anteriores), se fija en 0 y se informa en `notes` (D16).
 - Usa gonum (`gonum.org/v1/gonum/mat`, QR por Householder) **solo en las pruebas**, como oráculo: para matrices altas, tu R debe coincidir con la de gonum tras normalizar signos.
-- Opción `includeSteps=true` (máximo 10×10): devuelve la secuencia de rotaciones (`pivotRow`, `targetRow`, `column`, `c`, `s` y `r`, la matriz tras el paso). El frontend la usa para mostrar la rotación paso a paso.
+- Opción `includeSteps=true` (limitada por memoria, D14): devuelve la secuencia de rotaciones (`pivotRow`, `targetRow`, `column`, `c`, `s` y `r`, la matriz tras el paso). El frontend la usa para mostrar la rotación paso a paso.
 
 ### 2.2 Rotación geométrica de 90° (extra para cubrir la lectura literal)
 
@@ -73,7 +75,7 @@ El frontend también llama a Node directamente (el PDF pide que consuma ambas AP
 
 Entrada de Go: acepta `{"matrix": [[...]]}` (forma canónica) y también el array de arrays desnudo `[[...]]`, porque el PDF dice literalmente "array de arrays de números". Documenta ambas.
 
-Validación (400 o 422 con detalle): no vacía, todas las filas del mismo largo y > 0, solo números finitos, máximo configurable `MAX_DIMENSION` (por defecto 100 por lado) y límite de body. Explica en el README que el límite existe porque el costo crece O(m·n·(m+n)).
+Validación (400 o 422 con detalle): no vacía, todas las filas del mismo largo y > 0, solo números finitos, máximo configurable `MAX_DIMENSION` (por defecto 250 por lado), valor absoluto máximo por elemento `MAX_ABS_VALUE` (por defecto 1e150, D15) y límite de body derivado de la dimensión (D14). Explica en el README que los límites existen porque el costo crece O(m·n·(m+n)) y para evitar desbordes de float64.
 
 Respuesta de Go para QR:
 
@@ -85,11 +87,14 @@ Respuesta de Go para QR:
   "r": [[...]],
   "checks": { "reconstructionError": 1.2e-16, "orthogonalityError": 3.1e-16 },
   "rotations": [ ... ],
+  "notes": [ "R[1][1] valía 2.2e-16 ... se fijó en 0 ..." ],
   "statistics": { ... }
 }
 ```
 
-Parámetros de `/qr`: `mode=full|reduced` (por defecto `full`) e `includeSteps=true` (solo hasta 10x10; más grande responde 422). Cada paso de `rotations` tiene `pivotRow`, `targetRow`, `column`, `c`, `s` y `r` (R tras la rotación, antes de normalizar signos). La respuesta incluye además `mode`.
+`notes` solo aparece si la API cambió algo del resultado puro del algoritmo (hoy, pivotes de ruido fijados en 0).
+
+Parámetros de `/qr`: `mode=full|reduced` (por defecto `full`) e `includeSteps=true` (acotado por `MAX_STEPS_MB`, por defecto 16 MiB, que admite matrices densas de hasta unos 45×45; si los pasos no caben responde 422 con la memoria necesaria). Cada paso de `rotations` tiene `pivotRow`, `targetRow`, `column`, `c`, `s` y `r` (R tras la rotación, antes de normalizar signos). La respuesta incluye además `mode`.
 
 Respuesta de `/rotate?degrees=90|180|270`: `{ "degrees", "direction": "clockwise", "dimensions", "rotated" }`.
 

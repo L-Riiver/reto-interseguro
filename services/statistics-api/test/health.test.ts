@@ -9,6 +9,9 @@ const config: Config = {
   diagonalTolerance: 1e-9,
   jwtPublicKey: '-----BEGIN PUBLIC KEY-----\nsin-uso\n-----END PUBLIC KEY-----',
   allowedOrigins: [],
+  maxDimension: 250,
+  maxMatrices: 20,
+  bodyLimitMb: 8,
 };
 
 describe('GET /health', () => {

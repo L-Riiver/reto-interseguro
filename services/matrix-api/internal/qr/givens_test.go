@@ -2,14 +2,14 @@ package qr_test
 
 // Pruebas de la factorización QR por rotaciones de Givens.
 //
-// Solo cubren contratos confirmados en docs/especificacion.md (2.1, 2.4 y 5),
-// docs/decisiones.md (D3, D7 y D9) y docs/avance.md. Lo que el código hace pero
-// los documentos no fijan (por ejemplo, el signo de los ceros de R antes de
-// serializar) no se afirma aquí: está en la lista "pendiente de decisión".
+// Solo cubren contratos confirmados en docs/especificacion.md (2.1, 2.4 y 5) y
+// docs/decisiones.md (D3, D7, D9, D13, D14 y D16). Lo que el código hace pero
+// los documentos no fijan no se afirma aquí.
 //
 // Fuera del alcance de este paquete, y por eso sin prueba aquí:
-//   - El rechazo de includeSteps en matrices mayores de 10x10 lo hace el handler
-//     (httpapi), porque qr.Factorize no valida ni devuelve error.
+//   - El presupuesto de memoria de includeSteps y su 422 los aplica el handler
+//     (httpapi), porque qr.Factorize no valida ni devuelve error. Aquí solo se
+//     prueba qr.StepsBytes, la estimación que el handler usa.
 //   - La respuesta 422 ante valores no finitos también es del handler. Aquí se
 //     prueba la señal que ese handler usa para decidirla.
 
@@ -58,6 +58,9 @@ var shapeCases = []factorCase{
 
 // specialCases son los casos especiales y de borde numérico de QR-002.
 var specialCases = []factorCase{
+	// Al invertir la fila 1 de R, su cero inicial se volvería -0 sin la limpieza (D13).
+	{name: "diagonal_flip_2x2", rows: [][]float64{{1, 0}, {0, -1}}},
+	{name: "negative_zero_input_1x1", rows: [][]float64{{math.Copysign(0, -1)}}},
 	{name: "zero_3x3", rows: [][]float64{{0, 0, 0}, {0, 0, 0}, {0, 0, 0}}},
 	{name: "identity_3x3", rows: [][]float64{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}},
 	{name: "upper_triangular_3x3", rows: [][]float64{{2, 1, 3}, {0, 4, 5}, {0, 0, 6}}},
@@ -182,19 +185,80 @@ func TestFactorize_SpecialCases(t *testing.T) {
 		assertEqual(t, "Q", res.Q, fromRows([][]float64{{-1}}))
 	})
 
-	t.Run("rank_deficient_matrices_still_give_finite_Q_and_R", func(t *testing.T) { // QR-002
-		for _, name := range []string{"rank_deficient_tall_3x2", "rank_deficient_square_3x3", "rank_deficient_wide_2x3"} {
+	t.Run("rank_deficient_matrices_end_with_exact_zero_pivot_and_report_only_real_changes", func(t *testing.T) { // QR-002, D16
+		cases := []struct {
+			name      string
+			wantIndex int // -1: el algoritmo ya deja 0 exacto
+		}{
+			{"rank_deficient_tall_3x2", 1},
+			{"rank_deficient_square_3x3", 2},
+			// Aquí el pivote ya sale en 0 exacto: no hay nada que cambiar ni avisar.
+			{"rank_deficient_wide_2x3", -1},
+		}
+		for _, tc := range cases {
 			// Arrange
-			a := fromRows(findCase(t, name).rows)
+			a := fromRows(findCase(t, tc.name).rows)
 
 			// Act
 			res := qr.Factorize(a, qr.Options{})
 
 			// Assert
+			if tc.wantIndex < 0 {
+				if len(res.ZeroedPivots) != 0 {
+					t.Errorf("%s: no hubo cambios y se informó %+v", tc.name, res.ZeroedPivots)
+				}
+				assertExactlyUpperTriangular(t, res.R)
+				assertReconstruction(t, a, res)
+				continue
+			}
+			if len(res.ZeroedPivots) != 1 || res.ZeroedPivots[0].Index != tc.wantIndex {
+				t.Fatalf("%s: esperaba un único pivote en %d, salió %+v", tc.name, tc.wantIndex, res.ZeroedPivots)
+			}
+			if got := res.R.At(tc.wantIndex, tc.wantIndex); got != 0 || math.Signbit(got) {
+				t.Errorf("%s: R[%d][%d] = %g, debe ser +0", tc.name, tc.wantIndex, tc.wantIndex, got)
+			}
+			if v := res.ZeroedPivots[0].Value; !(v > 0 && v < 1e-12) {
+				t.Errorf("%s: el valor informado %g debe ser un residuo pequeño y positivo", tc.name, v)
+			}
 			if !res.Q.AllFinite() || !res.R.AllFinite() {
-				t.Errorf("%s: Q o R no son finitas", name)
+				t.Errorf("%s: Q o R no son finitas", tc.name)
+			}
+			assertReconstruction(t, a, res)
+		}
+	})
+
+	t.Run("full_rank_matrices_report_no_zeroed_pivots", func(t *testing.T) { // QR-002, D16
+		all := append(append([]factorCase{}, shapeCases...), specialCases...)
+		for _, tc := range all {
+			if len(tc.name) >= 4 && (tc.name[:4] == "rank" || tc.name[:4] == "zero" || tc.name[:4] == "iden" || tc.name[:5] == "upper") {
+				continue
+			}
+			// Arrange
+			a := fromRows(tc.rows)
+
+			// Act
+			res := qr.Factorize(a, qr.Options{})
+
+			// Assert
+			if len(res.ZeroedPivots) != 0 {
+				t.Errorf("%s: tiene rango completo y no debe anular pivotes, anuló %+v", tc.name, res.ZeroedPivots)
 			}
 		}
+	})
+
+	t.Run("badly_scaled_full_rank_columns_keep_their_pivot", func(t *testing.T) { // QR-002, D16
+		// Arrange: las columnas difieren en 20 órdenes de magnitud, pero son
+		// independientes. Un umbral global sobre toda la matriz anularía el 1.
+		a := fromRows([][]float64{{1e20, 0}, {0, 1}})
+
+		// Act
+		res := qr.Factorize(a, qr.Options{})
+
+		// Assert
+		if len(res.ZeroedPivots) != 0 {
+			t.Errorf("no debe anular pivotes, anuló %+v", res.ZeroedPivots)
+		}
+		assertEqual(t, "R", res.R, a)
 	})
 
 	t.Run("large_values_keep_checks_finite_and_small_thanks_to_hypot", func(t *testing.T) { // QR-002
@@ -216,8 +280,8 @@ func TestFactorize_SpecialCases(t *testing.T) {
 }
 
 // TestFactorize_Invariants cubre QR-003: las cuatro invariantes se cumplen en
-// todos los casos de QR-001 y QR-002. La quinta comprueba el contrato de D9: el
-// -0 no llega a la salida serializada.
+// todos los casos de QR-001 y QR-002. La quinta fija D13: todo cero de R y de Q
+// es +0, sin signo.
 func TestFactorize_Invariants(t *testing.T) {
 	all := append(append([]factorCase{}, shapeCases...), specialCases...)
 
@@ -267,7 +331,7 @@ func TestFactorize_Invariants(t *testing.T) {
 				assertNonNegativeDiagonal(t, res.R)
 			})
 
-			t.Run("serialized_R_has_no_negative_zero", func(t *testing.T) { // QR-003
+			t.Run("R_and_Q_contain_only_positive_zero", func(t *testing.T) { // QR-003
 				// Arrange
 				a := fromRows(tc.rows)
 
@@ -275,13 +339,8 @@ func TestFactorize_Invariants(t *testing.T) {
 				res := qr.Factorize(a, qr.Options{})
 
 				// Assert
-				for i, row := range res.R.ToRows() {
-					for j, v := range row {
-						if v == 0 && math.Signbit(v) {
-							t.Errorf("R[%d][%d] serializado es -0", i, j)
-						}
-					}
-				}
+				assertNoNegativeZero(t, "R", res.R)
+				assertNoNegativeZero(t, "Q", res.Q)
 			})
 		})
 	}
@@ -374,54 +433,82 @@ func TestFactorize_ExtremeValuesAndSteps(t *testing.T) {
 		}
 	})
 
-	t.Run("max_steps_dimension_is_10", func(t *testing.T) { // QR-005
-		// Arrange
-		const want = 10
+	t.Run("steps_bytes_matches_the_snapshots_recorded_for_dense_matrices", func(t *testing.T) { // QR-005, D14
+		cases := []struct {
+			name       string
+			rows, cols int
+		}{
+			{"square_10x10", 10, 10},
+			{"tall_12x5", 12, 5},
+			{"wide_4x9", 4, 9},
+		}
+		for _, tc := range cases {
+			// Arrange
+			a := randomMatrix(tc.rows, tc.cols, 31)
 
-		// Act
-		got := qr.MaxStepsDimension
+			// Act
+			res := qr.Factorize(a, qr.Options{RecordSteps: true})
+			recorded := int64(len(res.Rotations)) * int64(tc.rows*tc.cols) * 8
 
-		// Assert
-		if got != want {
-			t.Errorf("MaxStepsDimension = %d, el contrato fija %d", got, want)
+			// Assert
+			if got := qr.StepsBytes(tc.rows, tc.cols); got != recorded {
+				t.Errorf("%s: StepsBytes = %d, los pasos registrados ocupan %d", tc.name, got, recorded)
+			}
 		}
 	})
 
-	t.Run("includeSteps_on_10x10_records_rotations_with_10x10_snapshots", func(t *testing.T) { // QR-005
+	t.Run("steps_bytes_is_zero_when_no_rotation_is_possible", func(t *testing.T) { // QR-005, D14
 		// Arrange
-		a := randomMatrix(10, 10, 21)
+		shapes := [][2]int{{1, 1}, {1, 7}}
 
-		// Act
-		res := qr.Factorize(a, qr.Options{RecordSteps: true})
+		for _, shape := range shapes {
+			// Act
+			got := qr.StepsBytes(shape[0], shape[1])
 
-		// Assert
-		if len(res.Rotations) == 0 {
-			t.Fatal("una matriz densa de 10x10 debe registrar rotaciones")
-		}
-		for i, rot := range res.Rotations {
-			if rot.RAfter.Rows != 10 || rot.RAfter.Cols != 10 {
-				t.Fatalf("rotación %d: RAfter es %dx%d, esperaba 10x10", i, rot.RAfter.Rows, rot.RAfter.Cols)
-			}
-			if rot.Target <= rot.Column || rot.Target >= 10 || rot.Pivot < 0 {
-				t.Fatalf("rotación %d: índices fuera de contrato (pivot %d, target %d, column %d)",
-					i, rot.Pivot, rot.Target, rot.Column)
+			// Assert
+			if got != 0 {
+				t.Errorf("%dx%d: StepsBytes = %d, esperaba 0", shape[0], shape[1], got)
 			}
 		}
+	})
 
-		// El último paso es R antes de normalizar signos: triangular exacta y
-		// igual a la R final salvo el signo de cada fila.
-		last := res.Rotations[len(res.Rotations)-1].RAfter
-		assertExactlyUpperTriangular(t, last)
-		for i := range 10 {
-			for j := range 10 {
-				if math.Abs(math.Abs(last.At(i, j))-math.Abs(res.R.At(i, j))) > valueTol {
-					t.Fatalf("|RAfter[%d][%d]| = %g difiere de |R[%d][%d]| = %g",
-						i, j, math.Abs(last.At(i, j)), i, j, math.Abs(res.R.At(i, j)))
+	t.Run("includeSteps_records_rotations_with_full_size_snapshots_beyond_10x10", func(t *testing.T) { // QR-005, D14
+		for _, size := range []int{10, 30} {
+			// Arrange
+			a := randomMatrix(size, size, 21)
+
+			// Act
+			res := qr.Factorize(a, qr.Options{RecordSteps: true})
+
+			// Assert
+			if len(res.Rotations) == 0 {
+				t.Fatalf("%dx%d: una matriz densa debe registrar rotaciones", size, size)
+			}
+			for i, rot := range res.Rotations {
+				if rot.RAfter.Rows != size || rot.RAfter.Cols != size {
+					t.Fatalf("%dx%d, rotación %d: RAfter es %dx%d", size, size, i, rot.RAfter.Rows, rot.RAfter.Cols)
+				}
+				if rot.Target <= rot.Column || rot.Target >= size || rot.Pivot < 0 {
+					t.Fatalf("%dx%d, rotación %d: índices fuera de contrato (pivot %d, target %d, column %d)",
+						size, size, i, rot.Pivot, rot.Target, rot.Column)
 				}
 			}
+
+			// El último paso es R antes de normalizar signos: triangular exacta y
+			// igual a la R final salvo el signo de cada fila.
+			last := res.Rotations[len(res.Rotations)-1].RAfter
+			assertExactlyUpperTriangular(t, last)
+			for i := range size {
+				for j := range size {
+					if math.Abs(math.Abs(last.At(i, j))-math.Abs(res.R.At(i, j))) > valueTol {
+						t.Fatalf("%dx%d: |RAfter[%d][%d]| = %g difiere de |R[%d][%d]| = %g",
+							size, size, i, j, math.Abs(last.At(i, j)), i, j, math.Abs(res.R.At(i, j)))
+					}
+				}
+			}
+			assertReconstruction(t, a, res)
+			assertOrthogonality(t, a, res)
 		}
-		assertReconstruction(t, a, res)
-		assertOrthogonality(t, a, res)
 	})
 }
 
@@ -525,14 +612,24 @@ func assertOrthogonality(t *testing.T, a matrix.Matrix, res qr.Result) {
 	}
 }
 
-// assertExactlyUpperTriangular exige == 0 bajo la diagonal. Se usa igualdad
+// assertNoNegativeZero exige que ningún elemento sea -0 (D13).
+func assertNoNegativeZero(t *testing.T, name string, m matrix.Matrix) {
+	t.Helper()
+	for i, v := range m.Data {
+		if v == 0 && math.Signbit(v) {
+			t.Errorf("%s[%d][%d] es -0, debe ser +0", name, i/m.Cols, i%m.Cols)
+		}
+	}
+}
+
+// assertExactlyUpperTriangular exige +0 exacto bajo la diagonal. Se usa igualdad
 // exacta a propósito: el contrato es cero asignado, no "casi cero".
 func assertExactlyUpperTriangular(t *testing.T, r matrix.Matrix) {
 	t.Helper()
 	for i := range r.Rows {
 		for j := 0; j < min(i, r.Cols); j++ {
-			if r.At(i, j) != 0 {
-				t.Errorf("R[%d][%d] = %g, debe ser 0 exacto", i, j, r.At(i, j))
+			if v := r.At(i, j); v != 0 || math.Signbit(v) {
+				t.Errorf("R[%d][%d] = %g, debe ser +0 exacto", i, j, v)
 			}
 		}
 	}
