@@ -62,6 +62,7 @@
   --font-label: "Instrument Sans", sans-serif;
   --font-sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "Source Code Pro", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-whiteboard: "Patrick Hand", cursive, sans-serif;
 
   --text-display-lg: 2.25rem;
   --text-display-lg--line-height: 2.75rem;
@@ -156,6 +157,19 @@
 .font-mono-tabular {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* Tipografía manuscrita usada únicamente dentro de la pizarra de Givens. */
+.font-whiteboard {
+  font-family: var(--font-whiteboard);
+  letter-spacing: 0.01em;
+}
+
+/* Fondo sutil de pizarra cuadriculada clara acorde al tema Interseguro. */
+.whiteboard-paper {
+  background-color: #FCFDFE;
+  background-image: radial-gradient(rgba(0, 63, 151, 0.11) 1px, transparent 1px);
+  background-size: 18px 18px;
 }
 
 .matrix-brackets {

@@ -15,15 +15,18 @@ import {
   MatrixGridIcon,
   RefreshIcon,
   SpinnerIcon,
+  TrendLineIcon,
   UserIcon,
 } from './components/Icons';
 import { LoginView } from './components/LoginView';
 import { MatrixWorkspace, type WorkspaceResult } from './components/MatrixWorkspace';
 import { SessionExpiryDialog } from './components/SessionExpiryDialog';
+import { TrendFitPanel, type TrendFitResult } from './components/TrendFitPanel';
 import { useAuth } from './hooks/useAuth';
+import { createSampleTrendRows, type TrendRow } from './utils/leastSquares';
 import { formatCountdown, matrixToGrid, PRESET_MATRICES } from './utils/matrix';
 
-type ActiveTab = 'qr' | 'statistics';
+type ActiveTab = 'qr' | 'statistics' | 'trend';
 
 const INITIAL_MAIN_GRID = matrixToGrid(PRESET_MATRICES[1].values);
 
@@ -37,6 +40,11 @@ const MODULE_TABS = [
     id: 'statistics',
     label: 'Estadísticas de matriz',
     Icon: ChartBarIcon,
+  },
+  {
+    id: 'trend',
+    label: 'Ajuste de tendencias',
+    Icon: TrendLineIcon,
   },
 ] as const;
 
@@ -79,6 +87,7 @@ function AppShell() {
   const tabRefs = useRef<Record<ActiveTab, HTMLButtonElement | null>>({
     qr: null,
     statistics: null,
+    trend: null,
   });
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('qr');
@@ -90,6 +99,9 @@ function AppShell() {
   );
   const [directResult, setDirectResult] = useState<StatisticsResponse | null>(null);
   const [directResultMatrices, setDirectResultMatrices] = useState<NamedMatrix[]>([]);
+  const [trendRows, setTrendRows] = useState<TrendRow[]>(() => createSampleTrendRows());
+  const [trendIsSample, setTrendIsSample] = useState(true);
+  const [trendResult, setTrendResult] = useState<TrendFitResult | null>(null);
   const [extendingSession, setExtendingSession] = useState(false);
   const [extendError, setExtendError] = useState<string | null>(null);
 
@@ -392,7 +404,7 @@ function AppShell() {
                 onUnauthorized={auth.handleUnauthorized}
               />
             </motion.div>
-          ) : (
+          ) : activeTab === 'statistics' ? (
             <motion.div
               key="panel-statistics"
               id="panel-statistics"
@@ -412,6 +424,29 @@ function AppShell() {
                 resultMatrices={directResultMatrices}
                 onResultMatricesChange={setDirectResultMatrices}
                 latestQr={latestQr}
+                onUserAction={handleUserAction}
+                onUnauthorized={auth.handleUnauthorized}
+              />
+            </motion.div>
+          ) : (
+            <motion.div
+              key="panel-trend"
+              id="panel-trend"
+              role="tabpanel"
+              aria-labelledby="tab-trend"
+              initial={reducedMotion ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+            >
+              <TrendFitPanel
+                token={auth.session.accessToken}
+                rows={trendRows}
+                onRowsChange={setTrendRows}
+                isSampleData={trendIsSample}
+                onIsSampleDataChange={setTrendIsSample}
+                result={trendResult}
+                onResultChange={setTrendResult}
                 onUserAction={handleUserAction}
                 onUnauthorized={auth.handleUnauthorized}
               />

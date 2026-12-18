@@ -12,6 +12,7 @@ import { matrixToGrid, parseGrid } from '../utils/matrix';
 import { ColdStartBanner } from './ColdStartBanner';
 import { ErrorBanner } from './ErrorBanner';
 import { CalculatorIcon, MatrixGridIcon, RotateCwIcon, SpinnerIcon } from './Icons';
+import { InfoHint } from './InfoHint';
 import { MatrixEditor } from './MatrixEditor';
 import { QrResultsPanel } from './QrResultsPanel';
 import { RotateResultsPanel } from './RotateResultsPanel';
@@ -194,28 +195,38 @@ export function MatrixWorkspace({
             <div
               role="group"
               aria-label="Modo de factorización"
-              className="inline-flex items-center rounded-full border border-outline-variant bg-surface-container p-1"
+              className="inline-flex flex-wrap items-center gap-1 rounded-full border border-outline-variant bg-surface-container p-1"
             >
               {(
                 [
-                  { value: 'full', label: 'Completa' },
-                  { value: 'reduced', label: 'Reducida' },
+                  {
+                    value: 'full',
+                    label: 'Completa',
+                    hint: 'Q es cuadrada (m×m) y R tiene la misma forma que A. Es la factorización completa.',
+                  },
+                  {
+                    value: 'reduced',
+                    label: 'Reducida',
+                    hint: 'Solo se guardan las columnas necesarias: Q es m×n y R es n×n. Es más compacta cuando la matriz tiene más filas que columnas, y da el mismo resultado al multiplicar.',
+                  },
                 ] as const
               ).map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  onClick={() => setQrMode(option.value)}
-                  aria-pressed={qrMode === option.value}
-                  disabled={busy}
-                  className={`rounded-full px-3.5 py-1 font-label text-label-sm transition-colors duration-150 disabled:opacity-60 cursor-pointer ${
-                    qrMode === option.value
-                      ? 'bg-primary text-on-primary shadow-card'
-                      : 'text-on-surface-variant hover:text-on-surface'
-                  }`}
-                >
-                  {option.label}
-                </button>
+                <div key={option.value} className="inline-flex items-center gap-1 pr-1">
+                  <button
+                    type="button"
+                    onClick={() => setQrMode(option.value)}
+                    aria-pressed={qrMode === option.value}
+                    disabled={busy}
+                    className={`rounded-full px-3 py-1 font-label text-label-sm transition-colors duration-150 disabled:opacity-60 cursor-pointer ${
+                      qrMode === option.value
+                        ? 'bg-primary text-on-primary shadow-card'
+                        : 'text-on-surface-variant hover:text-on-surface'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                  <InfoHint topic={option.label} text={option.hint} align="start" />
+                </div>
               ))}
             </div>
 
@@ -259,30 +270,43 @@ export function MatrixWorkspace({
                 )}
                 <span>{loadingAction === 'rotate' ? 'Rotando...' : 'Rotar'}</span>
               </motion.button>
+
+              <InfoHint
+                topic="Rotación 90°/180°/270°"
+                text="Gira la tabla de números completa en sentido horario, como girar una hoja. No es lo mismo que las rotaciones de Givens de la QR."
+                align="end"
+              />
             </div>
           </div>
 
           {/* Acción principal */}
           <footer className="flex flex-col gap-2 border-t border-outline-variant pt-4">
-            <motion.button
-              type="button"
-              onClick={handleFactorizeQr}
-              disabled={busy}
-              whileTap={reducedMotion || busy ? undefined : { scale: 0.99 }}
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-2.5 font-label text-label-lg text-on-primary shadow-card transition-colors duration-150 hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-65 cursor-pointer"
-            >
-              {loadingAction === 'qr' ? (
-                <>
-                  <SpinnerIcon className="h-4 w-4" />
-                  <span>Factorizando...</span>
-                </>
-              ) : (
-                <>
-                  <CalculatorIcon className="h-4 w-4" />
-                  <span>Factorizar QR</span>
-                </>
-              )}
-            </motion.button>
+            <div className="flex items-center gap-2">
+              <motion.button
+                type="button"
+                onClick={handleFactorizeQr}
+                disabled={busy}
+                whileTap={reducedMotion || busy ? undefined : { scale: 0.99 }}
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-primary px-6 py-2.5 font-label text-label-lg text-on-primary shadow-card transition-colors duration-150 hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-65 cursor-pointer"
+              >
+                {loadingAction === 'qr' ? (
+                  <>
+                    <SpinnerIcon className="h-4 w-4" />
+                    <span>Factorizando...</span>
+                  </>
+                ) : (
+                  <>
+                    <CalculatorIcon className="h-4 w-4" />
+                    <span>Factorizar QR</span>
+                  </>
+                )}
+              </motion.button>
+              <InfoHint
+                topic="Factorizar QR"
+                text="Escribe A como Q × R: Q gira sin deformar y R es triangular (ceros bajo la diagonal). Lo hacemos con rotaciones de Givens: cada rotación crea un cero."
+                align="end"
+              />
+            </div>
 
             <ColdStartBanner visible={isSlow} message="Preparando el cálculo, un momento..." />
           </footer>
