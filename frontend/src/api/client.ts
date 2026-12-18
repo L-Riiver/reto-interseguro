@@ -237,6 +237,17 @@ export function loginWithCredentials(
   });
 }
 
+/**
+ * Cambia un JWT de usuario vigente por otro con su vida completa. Se llama solo
+ * cuando hay actividad, así la sesión se cierra tras 15 minutos sin uso.
+ */
+export function refreshAccessToken(token: string): Promise<TokenResponse> {
+  return postJson<TokenResponse>(`${API_CONFIG.matrixApiUrl}/api/v1/auth/refresh`, {
+    body: {},
+    token,
+  });
+}
+
 /** Solicita la factorización QR por rotaciones de Givens a matrix-api. */
 export function factorizeMatrixQr(
   matrix: number[][],

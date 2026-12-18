@@ -1,7 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { TokenResponse } from '../api/types';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { refreshAccessToken } from '../api/client';
+import { ApiError, type TokenResponse } from '../api/types';
 
 const SESSION_STORAGE_KEY = 'qr_givens_auth_session_v1';
+
+/** Interacciones que cuentan como uso de la app. */
+const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+/** Como mucho una renovación por minuto aunque haya mucha actividad. */
+const REFRESH_THROTTLE_MS = 60_000;
+/** Con menos margen el token podría vencer en camino; mejor dejarlo cerrar. */
+const MIN_REMAINING_TO_REFRESH_MS = 5_000;
+const IDLE_NOTICE = 'Cerramos tu sesión tras 15 minutos sin actividad. Inicia sesión nuevamente.';
 
 /** Sesión autenticada guardada en memoria y replicada en sessionStorage. */
 export interface AuthSession {
@@ -110,6 +119,69 @@ export function useAuth(): UseAuthResult {
     setNotice(null);
   }, []);
 
+  // Renovación por actividad: cada interacción extiende el token, como mucho
+  // una vez por minuto. Sin interacción nadie lo renueva y vence solo, así que
+  // el cierre por inactividad lo hace cumplir también el servidor.
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const lastRefreshRef = useRef(0);
+  const refreshingRef = useRef(false);
+
+  useEffect(() => {
+    if (!session) return;
+    // Recién emitido (login o recarga): no hace falta renovar en el primer minuto.
+    lastRefreshRef.current = Date.now();
+
+    const onActivity = () => {
+      const current = sessionRef.current;
+      const nowMs = Date.now();
+      if (
+        !current ||
+        refreshingRef.current ||
+        nowMs - lastRefreshRef.current < REFRESH_THROTTLE_MS ||
+        current.expiresAt - nowMs < MIN_REMAINING_TO_REFRESH_MS
+      ) {
+        return;
+      }
+      refreshingRef.current = true;
+      lastRefreshRef.current = nowMs;
+      refreshAccessToken(current.accessToken)
+        .then((response) => {
+          // Si entretanto se cerró la sesión, no la revivimos.
+          if (sessionRef.current?.accessToken !== current.accessToken) return;
+          const next: AuthSession = {
+            accessToken: response.accessToken,
+            username: current.username,
+            expiresAt: Date.now() + Math.max(1, response.expiresIn) * 1000,
+          };
+          persistSession(next);
+          setSession(next);
+        })
+        .catch((error: unknown) => {
+          if (error instanceof ApiError && error.status === 401) {
+            persistSession(null);
+            setSession(null);
+            setNotice(IDLE_NOTICE);
+          }
+          // Un fallo de red no cierra la sesión: se reintenta con la próxima interacción.
+        })
+        .finally(() => {
+          refreshingRef.current = false;
+        });
+    };
+
+    for (const type of ACTIVITY_EVENTS) {
+      window.addEventListener(type, onActivity, { passive: true });
+    }
+    return () => {
+      for (const type of ACTIVITY_EVENTS) {
+        window.removeEventListener(type, onActivity);
+      }
+    };
+    // Solo depende de si hay sesión: los datos vigentes se leen de sessionRef
+    // para no reinstalar los listeners en cada renovación.
+  }, [session !== null]);
+
   useEffect(() => {
     if (!session) return;
 
@@ -119,7 +191,7 @@ export function useAuth(): UseAuthResult {
       if (current >= session.expiresAt) {
         persistSession(null);
         setSession(null);
-        setNotice('Tu sesión venció. Inicia sesión nuevamente para continuar.');
+        setNotice(IDLE_NOTICE);
       }
     }, 1000);
 

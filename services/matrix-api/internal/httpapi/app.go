@@ -72,6 +72,9 @@ func NewApp(cfg config.Config, logger *slog.Logger, deps Deps) *fiber.App {
 
 	tokens := tokenHandler{issuer: deps.Auth, username: cfg.DemoUsername, password: cfg.DemoPassword}
 	api.Post("/auth/token", rateLimit(10), tokens.issue)
+	// El frontend renueva solo mientras hay actividad: un token que nadie
+	// renueva vence a los 15 minutos y eso es el cierre por inactividad.
+	api.Post("/auth/refresh", rateLimit(30), requireAuth(deps.Auth), tokens.refresh)
 
 	matrices := matrixHandlers{maxDimension: cfg.MaxDimension, statistics: deps.Statistics}
 	protected := api.Group("/matrices", rateLimit(60), requireAuth(deps.Auth))

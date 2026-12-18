@@ -42,7 +42,20 @@ func (h tokenHandler) issue(c fiber.Ctx) error {
 		return newProblem(http.StatusUnauthorized, "credenciales inválidas")
 	}
 
-	token, err := h.issuer.IssueUser(req.Username)
+	return h.respond(c, req.Username)
+}
+
+// refresh responde POST /api/v1/auth/refresh: cambia un token de usuario
+// vigente por otro con 15 minutos nuevos. requireAuth ya rechazó los tokens
+// vencidos y los de servicio (su audiencia no incluye matrix-api).
+func (h tokenHandler) refresh(c fiber.Ctx) error {
+	subject, _ := c.Locals(localSubject).(string)
+	return h.respond(c, subject)
+}
+
+// respond firma un token de usuario y lo devuelve con el formato común.
+func (h tokenHandler) respond(c fiber.Ctx, subject string) error {
+	token, err := h.issuer.IssueUser(subject)
 	if err != nil {
 		return err
 	}

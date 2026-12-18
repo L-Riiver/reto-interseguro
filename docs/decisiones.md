@@ -67,6 +67,13 @@ Cada decisión: contexto, decisión, alternativas descartadas y consecuencias. S
 - **Descartado**: `gofiber/contrib/v3/jwt` (una dependencia más para 20 líneas, y menos control sobre iss, aud y algoritmo); HS256 (Node tendría el secreto y podría emitir tokens); reenviar el token del usuario (Node no distinguiría llamadas internas y el token valdría para más de lo necesario).
 - **Consecuencias**: el token de usuario lleva audiencia para ambas APIs porque el frontend llama a las dos. Sin claves válidas los servicios no arrancan.
 
+## D12. Sesión que se cierra por inactividad y no por reloj fijo
+
+- **Contexto**: el reto solo pide JWT para proteger las consultas, sin duración de sesión. Con un token fijo de 15 min, quien estaba trabajando era expulsado a mitad de un cálculo.
+- **Decisión**: el token de usuario sigue durando 15 min, pero `POST /api/v1/auth/refresh` lo cambia por otro vigente. El frontend renueva solo con interacción real (clic, tecla, rueda o toque) y como mucho una vez por minuto. Sin uso nadie renueva y el token vence: el cierre por inactividad lo hace cumplir el servidor, no solo el navegador.
+- **Descartado**: refresh tokens de larga vida (más superficie para una demo sin base de datos ni revocación); solo un temporizador en el navegador (el token seguiría valiendo aunque la pestaña quede abierta sin uso); alargar el token (una filtración duraría más).
+- **Consecuencias**: un token robado vale como mucho 15 min sin renovar, igual que antes. No hay revocación: cerrar sesión borra el token del navegador.
+
 ## Pendientes de registrar
 
 Contrato genérico hacia Node, JWT RS256 con token de servicio, límite de tamaño en Go, Render como plataforma.
