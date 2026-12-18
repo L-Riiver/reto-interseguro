@@ -53,7 +53,7 @@ function createInitialDirectItems(): DirectMatrixItem[] {
 }
 
 /**
- * Aplicación principal de Interseguro Analítica matricial: controla la sesión,
+ * Aplicación principal de Factorización QR (Analítica matricial): controla la sesión,
  * la cabecera compacta y el flujo guiado de 3 pasos (Factorizar -> Estadísticas -> Tendencia).
  */
 export function App() {
@@ -201,14 +201,14 @@ function AppShell() {
         <div className="mx-auto flex min-h-14 max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-1.5 sm:px-5">
           <div className="flex items-center gap-2.5">
             <div
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary text-on-primary shadow-card"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0B1221] shadow-card ring-1 ring-primary/15"
               aria-hidden="true"
             >
-              <MatrixGridIcon className="h-5 w-5" />
+              <MatrixGridIcon className="h-6 w-6" />
             </div>
             <div className="flex items-baseline gap-2">
               <h1 className="font-headline text-title-md leading-tight text-primary sm:text-headline-md">
-                Interseguro
+                Factorización QR
               </h1>
               <span className="hidden font-body text-body-sm text-on-surface-variant sm:inline">
                 Analítica matricial
@@ -437,7 +437,7 @@ function AppShell() {
 
       <footer className="mt-4 border-t border-outline-variant/60 px-4 py-3 text-center lg:hidden">
         <span className="font-body text-body-sm text-on-surface-variant">
-          Interseguro · Analítica matricial
+          Factorización QR · Analítica matricial
         </span>
       </footer>
     </div>

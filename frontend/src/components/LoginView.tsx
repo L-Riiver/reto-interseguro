@@ -22,7 +22,7 @@ interface LoginViewProps {
 }
 
 /**
- * Pantalla de inicio de sesión de Interseguro en tema claro corporativo.
+ * Pantalla de inicio de sesión de Factorización QR en tema claro corporativo.
  */
 export function LoginView({ notice, onDismissNotice, onAuthenticated }: LoginViewProps) {
   const reducedMotion = useReducedMotion();
@@ -70,14 +70,14 @@ export function LoginView({ notice, onDismissNotice, onAuthenticated }: LoginVie
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
           <div className="flex items-center gap-2.5">
             <div
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary text-on-primary shadow-card"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0B1221] shadow-card ring-1 ring-primary/15"
               aria-hidden="true"
             >
-              <MatrixGridIcon className="h-5 w-5" />
+              <MatrixGridIcon className="h-7 w-7" />
             </div>
             <div className="flex flex-col">
               <span className="font-title text-title-md leading-tight text-primary">
-                Interseguro
+                Factorización QR
               </span>
               <span className="font-body text-body-sm text-on-surface-variant">
                 Analítica matricial
@@ -228,7 +228,7 @@ export function LoginView({ notice, onDismissNotice, onAuthenticated }: LoginVie
 
       <footer className="px-4 py-4 text-center sm:px-6">
         <span className="font-body text-body-sm text-on-surface-variant">
-          Interseguro · Analítica matricial
+          Factorización QR · Analítica matricial
         </span>
       </footer>
     </div>
