@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { formatFullPrecision, formatMatrixNumber, isExactZero } from '../utils/matrix';
 import { CheckCircleIcon, CopyIcon } from './Icons';
+import { InfoHint } from './InfoHint';
 
 interface MatrixTableProps {
   title: string;
@@ -11,6 +12,8 @@ interface MatrixTableProps {
   highlightExactZeros?: boolean;
   animationKey: string;
   badge?: string;
+  /** Ayuda contextual corta junto al título de la matriz. */
+  hint?: { topic: string; text: string };
 }
 
 /**
@@ -25,6 +28,7 @@ export function MatrixTable({
   highlightExactZeros = false,
   animationKey,
   badge,
+  hint,
 }: MatrixTableProps) {
   const reducedMotion = useReducedMotion();
   const [copied, setCopied] = useState(false);
@@ -43,10 +47,11 @@ export function MatrixTable({
   }
 
   return (
-    <article className="flex h-full flex-col gap-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest p-4 shadow-card sm:p-5">
+    <article className="flex h-full flex-col gap-2.5 rounded-lg border border-outline-variant bg-surface-container-lowest p-3.5 shadow-card sm:p-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-title text-title-md text-on-surface">{title}</h3>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <h3 className="font-title text-label-lg font-semibold text-on-surface">{title}</h3>
+          {hint && <InfoHint topic={hint.topic} text={hint.text} align="start" />}
           {subtitle && (
             <span className="font-body text-body-sm text-on-surface-variant">{subtitle}</span>
           )}
@@ -54,8 +59,8 @@ export function MatrixTable({
             {rows}×{cols}
           </span>
           {badge && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-success-container px-2.5 py-0.5 font-label text-label-sm text-on-success-container">
-              <CheckCircleIcon className="h-3.5 w-3.5" />
+            <span className="inline-flex items-center gap-1 rounded-full bg-success-container px-2 py-0.5 font-label text-label-sm text-on-success-container">
+              <CheckCircleIcon className="h-3 w-3" />
               {badge}
             </span>
           )}
@@ -66,7 +71,7 @@ export function MatrixTable({
           onClick={handleCopy}
           title={copied ? 'Copiado' : `Copiar ${title} en JSON`}
           aria-label={copied ? `${title} copiada` : `Copiar ${title} en JSON`}
-          className={`inline-flex h-8 items-center gap-1 rounded-full border px-2.5 font-label text-label-sm transition-colors duration-150 cursor-pointer ${
+          className={`inline-flex h-7 items-center gap-1 rounded-full border px-2 font-label text-label-sm transition-colors duration-150 cursor-pointer ${
             copied
               ? 'border-success/40 bg-success-container text-on-success-container'
               : 'border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-primary hover:text-primary'
@@ -74,21 +79,21 @@ export function MatrixTable({
         >
           {copied ? (
             <>
-              <CheckCircleIcon className="h-3.5 w-3.5" />
+              <CheckCircleIcon className="h-3 w-3" />
               <span>Copiado</span>
             </>
           ) : (
             <>
-              <CopyIcon className="h-3.5 w-3.5" />
+              <CopyIcon className="h-3 w-3" />
               <span>JSON</span>
             </>
           )}
         </button>
       </header>
 
-      <div className="overflow-x-auto rounded-md border border-outline-variant bg-surface-container-low p-3">
+      <div className="overflow-x-auto rounded-md border border-outline-variant bg-surface-container-low p-2.5">
         <div className="matrix-brackets min-w-full">
-          <table className="w-full border-separate border-spacing-1.5" aria-label={title}>
+          <table className="w-full border-separate border-spacing-1" aria-label={title}>
             <tbody>
               {values.map((row, rowIdx) => (
                 <tr key={`${animationKey}-r-${rowIdx}`}>
@@ -96,7 +101,7 @@ export function MatrixTable({
                     const exactZero = isExactZero(cell);
                     const belowDiagonal = rowIdx > colIdx;
                     const highlightZero = highlightExactZeros && exactZero;
-                    const staggerDelay = Math.min((rowIdx + colIdx) * 0.015, 0.24);
+                    const staggerDelay = Math.min((rowIdx + colIdx) * 0.008, 0.05);
 
                     let cellTone =
                       'border-outline-variant bg-surface-container-lowest text-on-surface';
@@ -114,15 +119,15 @@ export function MatrixTable({
                     return (
                       <td key={`${animationKey}-c-${rowIdx}-${colIdx}`} className="p-0">
                         <motion.div
-                          initial={reducedMotion ? false : { opacity: 0, y: 3 }}
+                          initial={reducedMotion ? false : { opacity: 0, y: 2 }}
                           animate={{ opacity: 1, y: 0 }}
                           transition={
                             reducedMotion
                               ? { duration: 0 }
-                              : { duration: 0.18, delay: staggerDelay, ease: 'easeOut' }
+                              : { duration: 0.14, delay: staggerDelay, ease: 'easeOut' }
                           }
                           title={`[${rowIdx + 1}, ${colIdx + 1}] = ${formatFullPrecision(cell)}`}
-                          className={`font-mono-tabular min-w-[4.25rem] rounded-sm border px-2.5 py-2 text-right text-mono-sm ${cellTone}`}
+                          className={`font-mono-tabular min-w-[3.75rem] rounded-sm border px-2 py-1.5 text-right text-mono-sm ${cellTone}`}
                         >
                           {formatMatrixNumber(cell, decimals)}
                         </motion.div>
@@ -137,10 +142,10 @@ export function MatrixTable({
       </div>
 
       {highlightExactZeros && (
-        <div className="flex flex-wrap items-center gap-2 font-body text-body-sm text-on-surface-variant">
+        <div className="flex flex-wrap items-center gap-1.5 font-body text-body-sm text-on-surface-variant">
           <span
             aria-hidden="true"
-            className="inline-block h-3 w-3 rounded-full border border-success bg-success-container"
+            className="inline-block h-2.5 w-2.5 rounded-full border border-success bg-success-container"
           />
           <span>Ceros exactos bajo la diagonal</span>
         </div>

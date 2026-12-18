@@ -18,18 +18,23 @@ interface MatrixDiagnosticsProps {
   advice?: string;
 }
 
-interface LevelStyle {
+/** Metadatos visuales y etiqueta corta para cada nivel de diagnóstico. */
+export interface DiagnosisLevelMeta {
   container: string;
   badge: string;
+  chipButton: string;
   iconBg: string;
   label: string;
   Icon: typeof CheckCircleIcon;
 }
 
-const LEVEL_STYLES: Record<DiagnosisLevel, LevelStyle> = {
+/** Estilos y etiquetas cortas compartidos para chips y tarjetas de diagnóstico. */
+export const DIAGNOSIS_LEVEL_META: Record<DiagnosisLevel, DiagnosisLevelMeta> = {
   ok: {
     container: 'border-success/35 bg-surface-container-lowest',
     badge: 'bg-success-container text-on-success-container',
+    chipButton:
+      'border-success/35 bg-success-container/75 text-on-success-container hover:bg-success-container',
     iconBg: 'bg-success-container text-success',
     label: 'Estable',
     Icon: CheckCircleIcon,
@@ -37,15 +42,19 @@ const LEVEL_STYLES: Record<DiagnosisLevel, LevelStyle> = {
   attention: {
     container: 'border-warning/40 bg-surface-container-lowest',
     badge: 'bg-warning-container text-on-warning-container',
+    chipButton:
+      'border-warning/40 bg-warning-container/80 text-on-warning-container hover:bg-warning-container',
     iconBg: 'bg-warning-container text-warning',
-    label: 'Sensible',
+    label: 'Atención',
     Icon: AlertTriangleIcon,
   },
   critical: {
     container: 'border-error/35 bg-surface-container-lowest',
     badge: 'bg-error-container text-on-error-container',
+    chipButton:
+      'border-error/35 bg-error-container/85 text-on-error-container hover:bg-error-container',
     iconBg: 'bg-error-container text-error',
-    label: 'Atención crítica',
+    label: 'Crítico',
     Icon: AlertTriangleIcon,
   },
 };
@@ -59,14 +68,14 @@ export function MatrixDiagnostics({ diagnosis, advice }: MatrixDiagnosticsProps)
   const [helpOpen, setHelpOpen] = useState(false);
   const helpId = useId();
 
-  const style = LEVEL_STYLES[diagnosis.level];
+  const style = DIAGNOSIS_LEVEL_META[diagnosis.level];
   const StatusIcon = style.Icon;
   const conditionText = formatConditionEstimate(diagnosis.conditionEstimate);
 
   return (
     <article
       aria-label="Diagnóstico de la matriz"
-      className={`flex flex-col gap-3 rounded-lg border p-4 shadow-card sm:p-5 ${style.container}`}
+      className={`flex flex-col gap-2.5 rounded-lg border p-3.5 shadow-card sm:p-4 ${style.container}`}
     >
       <header className="flex flex-wrap items-start justify-between gap-2.5">
         <div className="flex items-center gap-2.5">
@@ -155,7 +164,7 @@ export function MatrixDiagnostics({ diagnosis, advice }: MatrixDiagnosticsProps)
             initial={reducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
             animate={reducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-            transition={reducedMotion ? { duration: 0 } : { duration: 0.18, ease: 'easeOut' }}
+            transition={reducedMotion ? { duration: 0 } : { duration: 0.16, ease: 'easeOut' }}
             className="overflow-hidden"
           >
             <div className="rounded-md border border-outline-variant bg-surface-container-low p-3 font-body text-body-sm text-on-surface-variant">

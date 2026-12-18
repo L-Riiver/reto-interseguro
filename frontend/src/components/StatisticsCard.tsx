@@ -4,7 +4,6 @@ import type { NamedMatrix, StatisticsResponse } from '../api/types';
 import {
   formatFullPrecision,
   formatMatrixNumber,
-  formatStatValue,
   isExactZero,
 } from '../utils/matrix';
 import { ChartBarIcon, CheckCircleIcon, PlayIcon } from './Icons';
@@ -86,8 +85,9 @@ function flattenMatrices(matrices: NamedMatrix[] | undefined): FlattenedCell[] {
 }
 
 /**
- * Muestra las métricas globales (máximo, mínimo, promedio, suma, elementos y detección
- * diagonal) con un recorrido animado opcional y el desglose tabular por matriz.
+ * Muestra las métricas globales en una sola fila compacta (máximo, mínimo, promedio,
+ * suma y detección diagonal), con recorrido animado opcional ("Ver cálculo") y
+ * desglose compacto por matriz.
  */
 export function StatisticsCard({
   statistics,
@@ -217,33 +217,26 @@ export function StatisticsCard({
   const displayedSum = showingLiveScan ? running.sum : statistics.global.sum;
   const displayedCount = showingLiveScan ? running.count : statistics.global.count;
 
-  const globalMetrics = [
+  const numericMetrics = [
     {
       label: 'Máximo',
       value: displayedMax,
-      formatted: formatStatValue(displayedMax),
+      formatted: formatMatrixNumber(displayedMax, 4),
     },
     {
       label: 'Mínimo',
       value: displayedMin,
-      formatted: formatStatValue(displayedMin),
+      formatted: formatMatrixNumber(displayedMin, 4),
     },
     {
       label: 'Promedio',
       value: displayedAvg,
-      formatted: formatStatValue(displayedAvg),
+      formatted: formatMatrixNumber(displayedAvg, 4),
     },
     {
-      label: 'Suma total',
+      label: 'Suma',
       value: displayedSum,
-      formatted: formatStatValue(displayedSum),
-    },
-    {
-      label: 'Elementos',
-      value: displayedCount,
-      formatted: showingLiveScan
-        ? `${displayedCount.toLocaleString('es-PE')} / ${totalCells.toLocaleString('es-PE')}`
-        : displayedCount.toLocaleString('es-PE'),
+      formatted: formatMatrixNumber(displayedSum, 4),
     },
   ];
 
@@ -259,24 +252,29 @@ export function StatisticsCard({
 
   return (
     <motion.section
-      initial={reducedMotion ? false : { opacity: 0, y: 6 }}
+      initial={reducedMotion ? false : { opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={reducedMotion ? { duration: 0 } : { duration: 0.22, ease: 'easeOut' }}
+      transition={reducedMotion ? { duration: 0 } : { duration: 0.16, ease: 'easeOut' }}
       aria-label={title}
-      className="flex flex-col gap-5 rounded-lg border border-outline-variant bg-surface-container-lowest p-5 shadow-card sm:p-6"
+      className="flex flex-col gap-3.5 rounded-lg border border-outline-variant bg-surface-container-lowest p-4 shadow-card"
     >
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant pb-4">
-        <div className="flex flex-wrap items-center gap-2.5">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant/70 pb-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <div
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-secondary-container text-on-secondary-container"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-secondary-container text-on-secondary-container"
             aria-hidden="true"
           >
-            <ChartBarIcon className="h-4 w-4" />
+            <ChartBarIcon className="h-3.5 w-3.5" />
           </div>
-          <h3 className="font-headline text-headline-md text-on-surface">{title}</h3>
+          <h3 className="font-title text-title-md text-on-surface">{title}</h3>
+          <span className="font-mono-tabular rounded-full bg-surface-container px-2 py-0.5 text-mono-sm text-on-surface-variant">
+            {showingLiveScan
+              ? `${displayedCount.toLocaleString('es-PE')} / ${totalCells.toLocaleString('es-PE')} valores`
+              : `${displayedCount.toLocaleString('es-PE')} valores`}
+          </span>
           {phase === 'done' && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-success-container px-2.5 py-0.5 font-label text-label-sm text-on-success-container">
-              <CheckCircleIcon className="h-3.5 w-3.5 shrink-0" />
+            <span className="inline-flex items-center gap-1 rounded-full bg-success-container px-2 py-0.5 font-label text-label-sm text-on-success-container">
+              <CheckCircleIcon className="h-3 w-3 shrink-0" />
               <span>Listo</span>
             </span>
           )}
@@ -303,25 +301,6 @@ export function StatisticsCard({
                 <span>{phase === 'done' ? 'Repetir cálculo' : 'Ver cálculo'}</span>
               </motion.button>
             ))}
-
-          {phase === 'scanning' ? (
-            <span className="rounded-full bg-surface-container px-3 py-1 font-label text-label-sm text-on-surface-variant">
-              Recorriendo valores...
-            </span>
-          ) : phase === 'diagonal' ? (
-            <span className="rounded-full bg-warning-container px-3 py-1 font-label text-label-sm text-on-warning-container">
-              Verificando diagonal...
-            </span>
-          ) : statistics.anyDiagonal ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-success-container px-3 py-1 font-label text-label-sm text-on-success-container">
-              <CheckCircleIcon className="h-3.5 w-3.5 shrink-0" />
-              <span>Diagonal: {statistics.diagonalMatrices.join(', ')}</span>
-            </span>
-          ) : (
-            <span className="rounded-full bg-surface-container px-3 py-1 font-label text-label-sm text-on-surface-variant">
-              Ninguna matriz es diagonal
-            </span>
-          )}
         </div>
       </header>
 
@@ -333,15 +312,15 @@ export function StatisticsCard({
             initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
             animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            transition={reducedMotion ? { duration: 0.1 } : { duration: 0.18, ease: 'easeOut' }}
+            transition={reducedMotion ? { duration: 0.1 } : { duration: 0.16, ease: 'easeOut' }}
             aria-live="polite"
-            className="flex flex-col gap-3 rounded-md border border-secondary/35 bg-surface-container-low p-4"
+            className="flex flex-col gap-2.5 rounded-md border border-secondary/35 bg-surface-container-low p-3"
           >
             {showingLiveScan && activeCell && activeMatrix && running ? (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-secondary-container px-2.5 py-0.5 font-label text-label-sm text-on-secondary-container">
+                    <span className="rounded-full bg-secondary-container px-2 py-0.5 font-label text-label-sm text-on-secondary-container">
                       Matriz {activeCell.matrixName}
                     </span>
                     <span className="font-body text-body-sm text-on-surface">
@@ -351,14 +330,9 @@ export function StatisticsCard({
                       </strong>
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono-tabular text-mono-sm text-on-surface-variant">
-                      {running.count} de {totalCells}
-                    </span>
-                    <span className="font-body text-body-sm text-on-surface-variant">
-                      Esc para ver resultado
-                    </span>
-                  </div>
+                  <span className="font-body text-body-sm text-on-surface-variant">
+                    Esc para ver resultado
+                  </span>
                 </div>
 
                 <div
@@ -375,9 +349,9 @@ export function StatisticsCard({
 
                 <div className="overflow-x-auto">
                   <div
-                    className="inline-grid gap-1.5"
+                    className="inline-grid gap-1"
                     style={{
-                      gridTemplateColumns: `repeat(${Math.max(1, activeMatrix.values[0]?.length ?? 1)}, minmax(3.5rem, 1fr))`,
+                      gridTemplateColumns: `repeat(${Math.max(1, activeMatrix.values[0]?.length ?? 1)}, minmax(3.25rem, 1fr))`,
                     }}
                   >
                     {activeMatrix.values.map((row, rowIdx) => {
@@ -415,11 +389,11 @@ export function StatisticsCard({
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-warning-container px-2.5 py-0.5 font-label text-label-sm text-on-warning-container">
+                    <span className="rounded-full bg-warning-container px-2 py-0.5 font-label text-label-sm text-on-warning-container">
                       Verificación de diagonal
                     </span>
                     <span className="font-body text-body-sm text-on-surface">
-                      Revisando si todas las celdas fuera de la diagonal principal son 0.
+                      Revisando si las celdas fuera de la diagonal principal son 0.
                     </span>
                   </div>
                   <span className="font-body text-body-sm text-on-surface-variant">
@@ -427,7 +401,7 @@ export function StatisticsCard({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   {(matrices ?? []).map((matrix, mIdx) => {
                     const rows = matrix.values.length;
                     const cols = matrix.values[0]?.length ?? 0;
@@ -438,7 +412,7 @@ export function StatisticsCard({
                     return (
                       <div
                         key={`diag-${matrix.name}-${mIdx}`}
-                        className="flex flex-col gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-3"
+                        className="flex flex-col gap-1.5 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-mono-tabular text-mono-sm font-semibold text-primary">
@@ -459,7 +433,7 @@ export function StatisticsCard({
                           <div
                             className="inline-grid gap-1"
                             style={{
-                              gridTemplateColumns: `repeat(${Math.max(1, cols)}, minmax(3rem, 1fr))`,
+                              gridTemplateColumns: `repeat(${Math.max(1, cols)}, minmax(2.75rem, 1fr))`,
                             }}
                           >
                             {matrix.values.map((row, rIdx) =>
@@ -498,27 +472,27 @@ export function StatisticsCard({
         )}
       </AnimatePresence>
 
-      {/* Tarjetas de métricas globales */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {globalMetrics.map((item) => (
+      {/* Tarjetas de métricas globales en una sola fila */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+        {numericMetrics.map((item) => (
           <div
             key={item.label}
             title={formatFullPrecision(item.value)}
-            className={`rounded-md border p-3.5 transition-colors duration-150 ${
+            className={`rounded-md border px-3 py-2.5 transition-colors duration-150 ${
               showingLiveScan
                 ? 'border-secondary/50 bg-secondary-container/25'
                 : 'border-outline-variant bg-surface-container-low'
             }`}
           >
             <p className="font-label text-label-sm text-on-surface-variant">{item.label}</p>
-            <p className="font-mono-tabular mt-1 truncate text-title-md text-on-surface">
+            <p className="font-mono-tabular mt-0.5 truncate text-title-md font-semibold text-on-surface">
               {item.formatted}
             </p>
           </div>
         ))}
 
         <div
-          className={`rounded-md border p-3.5 transition-colors duration-150 ${
+          className={`col-span-2 rounded-md border px-3 py-2.5 transition-colors duration-150 sm:col-span-1 ${
             phase === 'diagonal'
               ? 'border-warning/50 bg-warning-container/50 text-on-warning-container'
               : !showingLiveScan && statistics.anyDiagonal
@@ -526,55 +500,50 @@ export function StatisticsCard({
                 : 'border-outline-variant bg-surface-container-low text-on-surface'
           }`}
         >
-          <p className="font-label text-label-sm opacity-80">Matriz diagonal</p>
-          <div className="mt-1 flex items-center gap-1.5">
+          <p className="font-label text-label-sm opacity-80">¿Alguna diagonal?</p>
+          <div className="mt-0.5 flex items-center gap-1">
             {!isAnimating && statistics.anyDiagonal && (
-              <CheckCircleIcon className="h-4 w-4 shrink-0 text-success" />
+              <CheckCircleIcon className="h-3.5 w-3.5 shrink-0 text-success" />
             )}
             <p className="font-title text-title-md">
               {phase === 'scanning'
-                ? 'Por verificar'
+                ? 'Pendiente'
                 : phase === 'diagonal'
-                  ? 'Verificando...'
+                  ? 'Revisando...'
                   : statistics.anyDiagonal
-                    ? 'Sí'
+                    ? `Sí (${statistics.diagonalMatrices.join(', ')})`
                     : 'No'}
             </p>
           </div>
-          {!isAnimating && statistics.anyDiagonal && (
-            <p className="mt-0.5 truncate font-mono-tabular text-mono-sm opacity-85">
-              {statistics.diagonalMatrices.join(', ')}
-            </p>
-          )}
         </div>
       </div>
 
-      {/* Desglose tabular por matriz */}
-      <div className="flex flex-col gap-2">
-        <h4 className="font-label text-label-md text-on-surface-variant">Desglose por matriz</h4>
+      {/* Desglose compacto por matriz */}
+      <div className="flex flex-col gap-1.5">
+        <h4 className="font-label text-label-sm text-on-surface-variant">Desglose por matriz</h4>
         <div className="overflow-x-auto rounded-md border border-outline-variant">
-          <table className="w-full min-w-[520px] border-collapse text-left">
+          <table className="w-full min-w-[440px] border-collapse text-left">
             <thead className="border-b border-outline-variant bg-surface-container-low">
               <tr className="font-label text-label-sm uppercase text-on-surface-variant">
-                <th scope="col" className="px-4 py-2.5">
+                <th scope="col" className="px-3 py-1.5">
                   Matriz
                 </th>
-                <th scope="col" className="px-4 py-2.5">
+                <th scope="col" className="px-3 py-1.5">
                   Forma
                 </th>
-                <th scope="col" className="px-4 py-2.5 text-right">
+                <th scope="col" className="px-3 py-1.5 text-right">
                   Máximo
                 </th>
-                <th scope="col" className="px-4 py-2.5 text-right">
+                <th scope="col" className="px-3 py-1.5 text-right">
                   Mínimo
                 </th>
-                <th scope="col" className="px-4 py-2.5 text-right">
+                <th scope="col" className="px-3 py-1.5 text-right">
                   Promedio
                 </th>
-                <th scope="col" className="px-4 py-2.5 text-right">
+                <th scope="col" className="px-3 py-1.5 text-right">
                   Suma
                 </th>
-                <th scope="col" className="px-4 py-2.5 text-right">
+                <th scope="col" className="px-3 py-1.5 text-right">
                   Diagonal
                 </th>
               </tr>
@@ -585,32 +554,32 @@ export function StatisticsCard({
                   key={`${entry.name}-${idx}`}
                   className="transition-colors hover:bg-surface-container-low/60"
                 >
-                  <th scope="row" className="px-4 py-2.5 font-semibold text-primary">
+                  <th scope="row" className="px-3 py-1.5 font-semibold text-primary">
                     {entry.name}
                   </th>
-                  <td className="px-4 py-2.5 text-on-surface-variant">
+                  <td className="px-3 py-1.5 text-on-surface-variant">
                     {entry.rows}×{entry.columns}
                   </td>
-                  <td className="px-4 py-2.5 text-right" title={formatFullPrecision(entry.max)}>
-                    {formatStatValue(entry.max)}
+                  <td className="px-3 py-1.5 text-right" title={formatFullPrecision(entry.max)}>
+                    {formatMatrixNumber(entry.max, 4)}
                   </td>
-                  <td className="px-4 py-2.5 text-right" title={formatFullPrecision(entry.min)}>
-                    {formatStatValue(entry.min)}
+                  <td className="px-3 py-1.5 text-right" title={formatFullPrecision(entry.min)}>
+                    {formatMatrixNumber(entry.min, 4)}
                   </td>
-                  <td className="px-4 py-2.5 text-right" title={formatFullPrecision(entry.average)}>
-                    {formatStatValue(entry.average)}
+                  <td className="px-3 py-1.5 text-right" title={formatFullPrecision(entry.average)}>
+                    {formatMatrixNumber(entry.average, 4)}
                   </td>
-                  <td className="px-4 py-2.5 text-right" title={formatFullPrecision(entry.sum)}>
-                    {formatStatValue(entry.sum)}
+                  <td className="px-3 py-1.5 text-right" title={formatFullPrecision(entry.sum)}>
+                    {formatMatrixNumber(entry.sum, 4)}
                   </td>
-                  <td className="px-4 py-2.5 text-right">
+                  <td className="px-3 py-1.5 text-right">
                     {entry.isDiagonal ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-success-container px-2.5 py-0.5 font-label text-label-sm text-on-success-container">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-success-container px-2 py-0.5 font-label text-label-sm text-on-success-container">
                         <CheckCircleIcon className="h-3 w-3 shrink-0" />
                         <span>Sí</span>
                       </span>
                     ) : (
-                      <span className="inline-flex rounded-full bg-surface-container px-2.5 py-0.5 font-label text-label-sm text-on-surface-variant">
+                      <span className="inline-flex rounded-full bg-surface-container px-2 py-0.5 font-label text-label-sm text-on-surface-variant">
                         No
                       </span>
                     )}

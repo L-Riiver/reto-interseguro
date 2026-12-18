@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
-import type { NamedMatrix, QrResponse, StatisticsResponse } from './api/types';
+import type { NamedMatrix, StatisticsResponse } from './api/types';
 import {
   DirectStatisticsPanel,
   type DirectMatrixItem,
 } from './components/DirectStatisticsPanel';
 import {
   AlertTriangleIcon,
-  ChartBarIcon,
   CheckCircleIcon,
   ClockIcon,
   CloseIcon,
@@ -15,38 +14,22 @@ import {
   MatrixGridIcon,
   RefreshIcon,
   SpinnerIcon,
-  TrendLineIcon,
   UserIcon,
 } from './components/Icons';
 import { LoginView } from './components/LoginView';
 import { MatrixWorkspace, type WorkspaceResult } from './components/MatrixWorkspace';
 import { SessionExpiryDialog } from './components/SessionExpiryDialog';
-import { TrendFitPanel, type TrendFitResult } from './components/TrendFitPanel';
+import { StepBar, type WorkflowStepId, type WorkflowStepItem } from './components/StepBar';
+import {
+  TrendFitPanel,
+  type TrendDataSource,
+  type TrendFitResult,
+} from './components/TrendFitPanel';
 import { useAuth } from './hooks/useAuth';
 import { createSampleTrendRows, type TrendRow } from './utils/leastSquares';
 import { formatCountdown, matrixToGrid, PRESET_MATRICES } from './utils/matrix';
 
-type ActiveTab = 'qr' | 'statistics' | 'trend';
-
 const INITIAL_MAIN_GRID = matrixToGrid(PRESET_MATRICES[1].values);
-
-const MODULE_TABS = [
-  {
-    id: 'qr',
-    label: 'Factorización QR y rotación',
-    Icon: MatrixGridIcon,
-  },
-  {
-    id: 'statistics',
-    label: 'Estadísticas de matriz',
-    Icon: ChartBarIcon,
-  },
-  {
-    id: 'trend',
-    label: 'Ajuste de tendencias',
-    Icon: TrendLineIcon,
-  },
-] as const;
 
 function createInitialDirectItems(): DirectMatrixItem[] {
   return [
@@ -71,7 +54,7 @@ function createInitialDirectItems(): DirectMatrixItem[] {
 
 /**
  * Aplicación principal de Interseguro Analítica matricial: controla la sesión,
- * la cabecera corporativa y la navegación entre factorización QR y estadísticas.
+ * la cabecera compacta y el flujo guiado de 3 pasos (Factorizar -> Estadísticas -> Tendencia).
  */
 export function App() {
   return (
@@ -84,24 +67,29 @@ export function App() {
 function AppShell() {
   const reducedMotion = useReducedMotion();
   const auth = useAuth();
-  const tabRefs = useRef<Record<ActiveTab, HTMLButtonElement | null>>({
-    qr: null,
-    statistics: null,
-    trend: null,
-  });
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>('qr');
+  const [activeStep, setActiveStep] = useState<WorkflowStepId>('qr');
   const [mainGrid, setMainGrid] = useState<string[][]>(() => INITIAL_MAIN_GRID);
   const [workspaceResult, setWorkspaceResult] = useState<WorkspaceResult | null>(null);
-  const [latestQr, setLatestQr] = useState<QrResponse | null>(null);
+
+  // Estado del Paso 2 (conectado al Paso 1 o matrices personalizadas).
+  const [useCustomStats, setUseCustomStats] = useState(false);
+  const [visitedStatsForResultId, setVisitedStatsForResultId] = useState<string | null>(null);
+  const [step1StatsCache, setStep1StatsCache] = useState<Record<string, StatisticsResponse>>({});
   const [directItems, setDirectItems] = useState<DirectMatrixItem[]>(() =>
     createInitialDirectItems(),
   );
   const [directResult, setDirectResult] = useState<StatisticsResponse | null>(null);
   const [directResultMatrices, setDirectResultMatrices] = useState<NamedMatrix[]>([]);
+
+  // Estado del Paso 3 (conectado a la matriz A del Paso 1 o datos propios).
+  const [trendSource, setTrendSource] = useState<TrendDataSource>('custom');
+  const [trendSelectedRow, setTrendSelectedRow] = useState(0);
+  const [trendSelectedCol, setTrendSelectedCol] = useState(0);
   const [trendRows, setTrendRows] = useState<TrendRow[]>(() => createSampleTrendRows());
   const [trendIsSample, setTrendIsSample] = useState(true);
   const [trendResult, setTrendResult] = useState<TrendFitResult | null>(null);
+
   const [extendingSession, setExtendingSession] = useState(false);
   const [extendError, setExtendError] = useState<string | null>(null);
 
@@ -121,6 +109,27 @@ function AppShell() {
     const timer = window.setTimeout(() => setShowRenewToast(false), 2600);
     return () => window.clearTimeout(timer);
   }, [expiresAt]);
+
+  // Marca el Paso 2 como revisado cuando el usuario entra con resultados del Paso 1 listos.
+  useEffect(() => {
+    if (activeStep === 'statistics' && workspaceResult && !useCustomStats) {
+      setVisitedStatsForResultId(workspaceResult.id);
+    }
+  }, [activeStep, workspaceResult, useCustomStats]);
+
+  const handleWorkspaceResultChange = useCallback((next: WorkspaceResult | null) => {
+    setWorkspaceResult(next);
+    if (next !== null) {
+      setUseCustomStats(false);
+      setTrendSource('col');
+      setTrendSelectedCol(0);
+      setTrendSelectedRow(0);
+    }
+  }, []);
+
+  const handleCacheStep1Stats = useCallback((resultId: string, stats: StatisticsResponse) => {
+    setStep1StatsCache((prev) => ({ ...prev, [resultId]: stats }));
+  }, []);
 
   const handleUserAction = useCallback(() => {
     setExtendError(null);
@@ -144,6 +153,19 @@ function AppShell() {
     await auth.renewSession({ force: true });
   }, [auth.renewSession]);
 
+  const step2Completed =
+    directResult !== null ||
+    (workspaceResult !== null && visitedStatsForResultId === workspaceResult.id);
+
+  const workflowSteps = useMemo<readonly WorkflowStepItem[]>(
+    () => [
+      { id: 'qr', number: 1, label: 'Factorizar', completed: workspaceResult !== null },
+      { id: 'statistics', number: 2, label: 'Estadísticas', completed: step2Completed },
+      { id: 'trend', number: 3, label: 'Tendencia', completed: trendResult !== null },
+    ],
+    [workspaceResult, step2Completed, trendResult],
+  );
+
   if (!auth.isAuthenticated || !auth.session) {
     return (
       <>
@@ -165,28 +187,8 @@ function AppShell() {
   const expiringSoon = auth.remainingSeconds <= 120;
   const countdownText = formatCountdown(auth.remainingSeconds);
 
-  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) {
-    let nextIndex: number | null = null;
-    if (event.key === 'ArrowRight') {
-      nextIndex = (currentIndex + 1) % MODULE_TABS.length;
-    } else if (event.key === 'ArrowLeft') {
-      nextIndex = (currentIndex - 1 + MODULE_TABS.length) % MODULE_TABS.length;
-    } else if (event.key === 'Home') {
-      nextIndex = 0;
-    } else if (event.key === 'End') {
-      nextIndex = MODULE_TABS.length - 1;
-    }
-
-    if (nextIndex !== null) {
-      event.preventDefault();
-      const nextId = MODULE_TABS[nextIndex].id;
-      setActiveTab(nextId);
-      tabRefs.current[nextId]?.focus();
-    }
-  }
-
   return (
-    <div className="flex min-h-screen flex-col bg-surface text-on-surface">
+    <div className="flex min-h-dvh flex-col bg-surface text-on-surface lg:h-dvh lg:overflow-hidden">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-primary focus:px-4 focus:py-2 focus:font-label focus:text-label-lg focus:text-on-primary focus:shadow-elevated"
@@ -194,43 +196,45 @@ function AppShell() {
         Saltar al contenido principal
       </a>
 
-      {/* Cabecera institucional fija */}
-      <header className="sticky top-0 z-30 border-b border-outline-variant bg-surface-container-lowest/95 shadow-card backdrop-blur-sm">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-3">
+      {/* Cabecera compacta (~56 px) */}
+      <header className="sticky top-0 z-30 shrink-0 border-b border-outline-variant bg-surface-container-lowest/95 shadow-card backdrop-blur-sm">
+        <div className="mx-auto flex min-h-14 max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-1.5 sm:px-5">
+          <div className="flex items-center gap-2.5">
             <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary text-on-primary shadow-card"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary text-on-primary shadow-card"
               aria-hidden="true"
             >
-              <MatrixGridIcon className="h-5 w-5" />
+              <MatrixGridIcon className="h-4 w-4" />
             </div>
-            <div className="flex flex-col">
-              <h1 className="font-headline text-headline-md leading-tight text-primary">
+            <div className="flex items-baseline gap-2">
+              <h1 className="font-headline text-title-md leading-tight text-primary sm:text-headline-md">
                 Interseguro
               </h1>
-              <p className="font-body text-body-sm text-on-surface-variant">Analítica matricial</p>
+              <span className="hidden font-body text-body-sm text-on-surface-variant sm:inline">
+                Analítica matricial
+              </span>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <div
-              className="inline-flex items-center gap-2 rounded-full border border-outline-variant bg-surface-container-low px-3 py-1.5"
+              className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-low px-2.5 py-1"
               aria-label="Sesión activa"
             >
-              <UserIcon className="h-4 w-4 shrink-0 text-primary" />
-              <span className="max-w-[8rem] truncate font-body text-body-sm font-medium text-on-surface">
+              <UserIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
+              <span className="max-w-[7rem] truncate font-body text-body-sm font-medium text-on-surface">
                 {auth.session.username}
               </span>
               <motion.span
                 key={renewTick}
                 initial={
                   renewTick > 0 && !reducedMotion
-                    ? { scale: 1.25, backgroundColor: '#B3FFF3' }
+                    ? { scale: 1.2, backgroundColor: '#B3FFF3' }
                     : false
                 }
                 // Hex de los tokens: motion no interpola variables CSS.
                 animate={{ scale: 1, backgroundColor: expiringSoon ? '#FFDCC3' : '#E7ECF7' }}
-                transition={{ duration: 0.6, ease: [0.2, 0, 0, 1] }}
+                transition={{ duration: 0.45, ease: [0.2, 0, 0, 1] }}
                 role="status"
                 aria-label={`Tiempo restante de sesión: ${countdownText}`}
                 title={
@@ -253,12 +257,12 @@ function AppShell() {
                 disabled={extendingSession}
                 aria-label="Extender sesión"
                 title="Extender sesión"
-                className="inline-flex h-7 items-center justify-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-2 font-label text-label-sm text-primary transition-colors duration-150 hover:border-primary hover:bg-surface-container disabled:cursor-not-allowed disabled:opacity-55 sm:px-2.5 cursor-pointer"
+                className="inline-flex h-6 items-center justify-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-2 font-label text-label-sm text-primary transition-colors duration-150 hover:border-primary hover:bg-surface-container disabled:cursor-not-allowed disabled:opacity-55 cursor-pointer"
               >
                 {extendingSession ? (
-                  <SpinnerIcon className="h-3.5 w-3.5 shrink-0" />
+                  <SpinnerIcon className="h-3 w-3 shrink-0" />
                 ) : (
-                  <RefreshIcon className="h-3.5 w-3.5 shrink-0" />
+                  <RefreshIcon className="h-3 w-3 shrink-0" />
                 )}
                 <span className="hidden sm:inline">
                   {extendingSession ? 'Extendiendo...' : 'Extender'}
@@ -271,13 +275,13 @@ function AppShell() {
                 <motion.div
                   key="renew-toast"
                   role="status"
-                  initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+                  initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
-                  transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
-                  className="absolute right-4 top-full mt-2 inline-flex items-center gap-2 rounded-full bg-success-container px-3 py-1.5 font-label text-label-md text-on-success-container shadow-elevated sm:right-6"
+                  exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                  transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
+                  className="absolute right-4 top-full mt-2 inline-flex items-center gap-2 rounded-full bg-success-container px-3 py-1 font-label text-label-sm text-on-success-container shadow-elevated sm:right-5"
                 >
-                  <CheckCircleIcon className="h-4 w-4 shrink-0" />
+                  <CheckCircleIcon className="h-3.5 w-3.5 shrink-0" />
                   Sesión extendida: 15:00
                 </motion.div>
               )}
@@ -286,9 +290,9 @@ function AppShell() {
             <button
               type="button"
               onClick={() => auth.logout('Cerraste sesión correctamente.')}
-              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-4 py-2 font-label text-label-lg text-primary transition-colors duration-150 hover:border-primary hover:bg-surface-container-low cursor-pointer"
+              className="inline-flex min-h-8 items-center justify-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1 font-label text-label-sm text-primary transition-colors duration-150 hover:border-primary hover:bg-surface-container-low cursor-pointer"
             >
-              <LogoutIcon className="h-4 w-4" />
+              <LogoutIcon className="h-3.5 w-3.5" />
               <span>Salir</span>
             </button>
           </div>
@@ -306,7 +310,7 @@ function AppShell() {
             >
               <div
                 role="alert"
-                className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2 font-body text-body-sm text-on-error-container sm:px-6"
+                className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-1.5 font-body text-body-sm text-on-error-container sm:px-5"
               >
                 <div className="flex items-center gap-2">
                   <AlertTriangleIcon className="h-4 w-4 shrink-0 text-error" />
@@ -326,133 +330,102 @@ function AppShell() {
         </AnimatePresence>
       </header>
 
+      {/* Área principal: barra de pasos (~48 px) + espacio de trabajo en alto disponible */}
       <main
         id="main-content"
-        className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6"
+        className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-3 px-4 py-3 sm:px-5 lg:min-h-0 lg:overflow-hidden"
       >
-        {/* Pestañas principales */}
-        <nav aria-label="Módulos principales">
-          <div
-            role="tablist"
-            aria-label="Módulos de cálculo"
-            className="inline-flex w-full flex-col gap-1 rounded-lg border border-outline-variant bg-surface-container-lowest p-1 shadow-card sm:w-auto sm:flex-row"
-          >
-            {MODULE_TABS.map(({ id, label, Icon }, index) => {
-              const selected = activeTab === id;
-              return (
-                <button
-                  key={id}
-                  ref={(el) => {
-                    tabRefs.current[id] = el;
-                  }}
-                  id={`tab-${id}`}
-                  role="tab"
-                  type="button"
-                  aria-selected={selected}
-                  aria-controls={`panel-${id}`}
-                  tabIndex={selected ? 0 : -1}
-                  onClick={() => setActiveTab(id)}
-                  onKeyDown={(event) => handleTabKeyDown(event, index)}
-                  className={`relative inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 font-label text-label-lg transition-colors duration-150 cursor-pointer ${
-                    selected
-                      ? 'text-on-primary'
-                      : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'
-                  }`}
-                >
-                  {selected && (
-                    <motion.span
-                      layoutId={reducedMotion ? undefined : 'main-tab-pill'}
-                      transition={
-                        reducedMotion
-                          ? { duration: 0 }
-                          : { type: 'spring', stiffness: 380, damping: 34 }
-                      }
-                      className="absolute inset-0 rounded-md bg-primary shadow-card"
-                    />
-                  )}
-                  <span className="relative z-10 inline-flex items-center gap-2">
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span>{label}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+          <StepBar
+            steps={workflowSteps}
+            activeStep={activeStep}
+            onSelectStep={setActiveStep}
+          />
+        </div>
 
-        {/* Contenido del módulo activo */}
-        <AnimatePresence mode="wait">
-          {activeTab === 'qr' ? (
-            <motion.div
-              key="panel-qr"
-              id="panel-qr"
-              role="tabpanel"
-              aria-labelledby="tab-qr"
-              initial={reducedMotion ? false : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
-              transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
-            >
-              <MatrixWorkspace
-                token={auth.session.accessToken}
-                grid={mainGrid}
-                onGridChange={setMainGrid}
-                result={workspaceResult}
-                onResultChange={setWorkspaceResult}
-                onQrComputed={setLatestQr}
-                onUserAction={handleUserAction}
-                onUnauthorized={auth.handleUnauthorized}
-              />
-            </motion.div>
-          ) : activeTab === 'statistics' ? (
-            <motion.div
-              key="panel-statistics"
-              id="panel-statistics"
-              role="tabpanel"
-              aria-labelledby="tab-statistics"
-              initial={reducedMotion ? false : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
-              transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
-            >
-              <DirectStatisticsPanel
-                token={auth.session.accessToken}
-                items={directItems}
-                onItemsChange={setDirectItems}
-                result={directResult}
-                onResultChange={setDirectResult}
-                resultMatrices={directResultMatrices}
-                onResultMatricesChange={setDirectResultMatrices}
-                latestQr={latestQr}
-                onUserAction={handleUserAction}
-                onUnauthorized={auth.handleUnauthorized}
-              />
-            </motion.div>
-          ) : (
-            <motion.div
-              key="panel-trend"
-              id="panel-trend"
-              role="tabpanel"
-              aria-labelledby="tab-trend"
-              initial={reducedMotion ? false : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
-              transition={reducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
-            >
-              <TrendFitPanel
-                token={auth.session.accessToken}
-                rows={trendRows}
-                onRowsChange={setTrendRows}
-                isSampleData={trendIsSample}
-                onIsSampleDataChange={setTrendIsSample}
-                result={trendResult}
-                onResultChange={setTrendResult}
-                onUserAction={handleUserAction}
-                onUnauthorized={auth.handleUnauthorized}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <div className="flex flex-1 flex-col lg:min-h-0 lg:overflow-hidden">
+          <AnimatePresence mode="wait">
+            {activeStep === 'qr' ? (
+              <motion.div
+                key="step-qr"
+                initial={reducedMotion ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={reducedMotion ? { duration: 0 } : { duration: 0.15, ease: 'easeOut' }}
+                className="flex flex-1 flex-col lg:min-h-0"
+              >
+                <MatrixWorkspace
+                  token={auth.session.accessToken}
+                  grid={mainGrid}
+                  onGridChange={setMainGrid}
+                  result={workspaceResult}
+                  onResultChange={handleWorkspaceResultChange}
+                  onNextStep={() => setActiveStep('statistics')}
+                  onUserAction={handleUserAction}
+                  onUnauthorized={auth.handleUnauthorized}
+                />
+              </motion.div>
+            ) : activeStep === 'statistics' ? (
+              <motion.div
+                key="step-statistics"
+                initial={reducedMotion ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={reducedMotion ? { duration: 0 } : { duration: 0.15, ease: 'easeOut' }}
+                className="flex flex-1 flex-col lg:min-h-0"
+              >
+                <DirectStatisticsPanel
+                  token={auth.session.accessToken}
+                  items={directItems}
+                  onItemsChange={setDirectItems}
+                  result={directResult}
+                  onResultChange={setDirectResult}
+                  resultMatrices={directResultMatrices}
+                  onResultMatricesChange={setDirectResultMatrices}
+                  workspaceResult={workspaceResult}
+                  useCustomMode={useCustomStats}
+                  onUseCustomModeChange={setUseCustomStats}
+                  cachedStep1Stats={
+                    workspaceResult ? (step1StatsCache[workspaceResult.id] ?? null) : null
+                  }
+                  onCacheStep1Stats={handleCacheStep1Stats}
+                  onGoToStep1={() => setActiveStep('qr')}
+                  onNextStep={() => setActiveStep('trend')}
+                  onUserAction={handleUserAction}
+                  onUnauthorized={auth.handleUnauthorized}
+                />
+              </motion.div>
+            ) : (
+              <motion.div
+                key="step-trend"
+                initial={reducedMotion ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={reducedMotion ? { duration: 0 } : { duration: 0.15, ease: 'easeOut' }}
+                className="flex flex-1 flex-col lg:min-h-0"
+              >
+                <TrendFitPanel
+                  token={auth.session.accessToken}
+                  step1Matrix={workspaceResult?.inputMatrix ?? null}
+                  source={trendSource}
+                  onSourceChange={setTrendSource}
+                  selectedRow={trendSelectedRow}
+                  onSelectedRowChange={setTrendSelectedRow}
+                  selectedCol={trendSelectedCol}
+                  onSelectedColChange={setTrendSelectedCol}
+                  rows={trendRows}
+                  onRowsChange={setTrendRows}
+                  isSampleData={trendIsSample}
+                  onIsSampleDataChange={setTrendIsSample}
+                  result={trendResult}
+                  onResultChange={setTrendResult}
+                  onUserAction={handleUserAction}
+                  onUnauthorized={auth.handleUnauthorized}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </main>
 
       <SessionExpiryDialog
@@ -462,7 +435,7 @@ function AppShell() {
         onLogout={() => auth.logout('Cerraste sesión correctamente.')}
       />
 
-      <footer className="mt-8 border-t border-outline-variant/60 px-4 py-4 text-center sm:px-6">
+      <footer className="mt-4 border-t border-outline-variant/60 px-4 py-3 text-center lg:hidden">
         <span className="font-body text-body-sm text-on-surface-variant">
           Interseguro · Analítica matricial
         </span>

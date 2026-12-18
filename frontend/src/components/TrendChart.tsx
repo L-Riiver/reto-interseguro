@@ -13,6 +13,8 @@ interface TrendChartProps {
   projected: readonly ProjectedPoint[];
   residualStdError: number;
   animationKey: string;
+  /** Cuando es true, el gráfico ocupa todo el alto disponible de su contenedor en escritorio. */
+  fillHeight?: boolean;
 }
 
 type TooltipTarget =
@@ -104,6 +106,7 @@ export function TrendChart({
   projected,
   residualStdError,
   animationKey,
+  fillHeight = false,
 }: TrendChartProps) {
   const reducedMotion = useReducedMotion();
   const [activeTooltip, setActiveTooltip] = useState<TooltipTarget | null>(null);
@@ -257,19 +260,34 @@ export function TrendChart({
         : '-translate-y-[calc(100%+12px)]';
 
   return (
-    <div className="flex flex-col gap-3">
+    <div
+      className={
+        fillHeight ? 'flex h-full min-h-0 flex-col justify-between gap-2' : 'flex flex-col gap-3'
+      }
+    >
       <div
-        className="relative w-full"
-        onMouseLeave={() => setActiveTooltip(null)}
+        className={
+          fillHeight
+            ? 'trend-chart-stage flex min-h-[210px] w-full flex-1 items-center justify-center'
+            : 'w-full'
+        }
       >
-        <svg
-          viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
-          role="img"
-          aria-label={`Gráfico de tendencia con ${points.length} observaciones${
-            hasProjection ? ` y ${projected.length} periodos proyectados` : ''
-          }`}
-          className="block h-auto w-full select-none overflow-visible"
+        <div
+          className={
+            fillHeight
+              ? 'trend-chart-canvas relative mx-auto aspect-[640/340] w-full'
+              : 'relative w-full'
+          }
+          onMouseLeave={() => setActiveTooltip(null)}
         >
+          <svg
+            viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
+            role="img"
+            aria-label={`Gráfico de tendencia con ${points.length} observaciones${
+              hasProjection ? ` y ${projected.length} periodos proyectados` : ''
+            }`}
+            className="block h-auto w-full select-none overflow-visible"
+          >
           {hasProjection && (
             <defs>
               {/* El clip animado dibuja la curva punteada de izquierda a derecha sin alterar strokeDasharray. */}
@@ -648,10 +666,11 @@ export function TrendChart({
             )}
           </div>
         )}
+        </div>
       </div>
 
       {/* Leyenda compacta */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 font-body text-body-sm text-on-surface-variant">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 font-body text-body-sm text-on-surface-variant">
         <span className="inline-flex items-center gap-1.5">
           <span
             aria-hidden="true"
