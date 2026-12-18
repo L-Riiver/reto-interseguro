@@ -2,8 +2,8 @@ interface IconProps {
   className?: string;
 }
 
-/** Icono de matriz 3x3 entre corchetes con 3 tonalidades de azul sobre fondo oscuro. */
-export function MatrixGridIcon({ className = 'h-6 w-6' }: IconProps) {
+/** Icono de matriz 3x3 entre corchetes con fondo transparente y 3 tonalidades de azul. */
+export function MatrixGridIcon({ className = 'h-7 w-7' }: IconProps) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -14,21 +14,21 @@ export function MatrixGridIcon({ className = 'h-6 w-6' }: IconProps) {
       aria-hidden="true"
     >
       {/* Corchetes de la matriz */}
-      <path d="M4.6 3.5H2.8v17h1.8" stroke="#335384" strokeWidth={1.9} />
-      <path d="M19.4 3.5h1.8v17h-1.8" stroke="#335384" strokeWidth={1.9} />
+      <path d="M4.6 3.5H2.8v17h1.8" stroke="#264775" strokeWidth={1.9} />
+      <path d="M19.4 3.5h1.8v17h-1.8" stroke="#264775" strokeWidth={1.9} />
 
       {/* Celdas 3x3 en 3 tonos de azul (oscuro, medio y brillante) */}
-      <rect x="5.8" y="5.8" width="3.4" height="3.4" rx="0.9" fill="#182A4A" />
-      <rect x="10.3" y="5.8" width="3.4" height="3.4" rx="0.9" fill="#3B82F6" />
-      <rect x="14.8" y="5.8" width="3.4" height="3.4" rx="0.9" fill="#3B82F6" />
+      <rect x="5.8" y="5.8" width="3.4" height="3.4" rx="0.9" fill="#163056" />
+      <rect x="10.3" y="5.8" width="3.4" height="3.4" rx="0.9" fill="#4A98FF" />
+      <rect x="14.8" y="5.8" width="3.4" height="3.4" rx="0.9" fill="#4A98FF" />
 
-      <rect x="5.8" y="10.3" width="3.4" height="3.4" rx="0.9" fill="#3B82F6" />
-      <rect x="10.3" y="10.3" width="3.4" height="3.4" rx="0.9" fill="#1F5CB8" />
-      <rect x="14.8" y="10.3" width="3.4" height="3.4" rx="0.9" fill="#182A4A" />
+      <rect x="5.8" y="10.3" width="3.4" height="3.4" rx="0.9" fill="#4A98FF" />
+      <rect x="10.3" y="10.3" width="3.4" height="3.4" rx="0.9" fill="#2164C4" />
+      <rect x="14.8" y="10.3" width="3.4" height="3.4" rx="0.9" fill="#163056" />
 
-      <rect x="5.8" y="14.8" width="3.4" height="3.4" rx="0.9" fill="#182A4A" />
-      <rect x="10.3" y="14.8" width="3.4" height="3.4" rx="0.9" fill="#3B82F6" />
-      <rect x="14.8" y="14.8" width="3.4" height="3.4" rx="0.9" fill="#3B82F6" />
+      <rect x="5.8" y="14.8" width="3.4" height="3.4" rx="0.9" fill="#163056" />
+      <rect x="10.3" y="14.8" width="3.4" height="3.4" rx="0.9" fill="#4A98FF" />
+      <rect x="14.8" y="14.8" width="3.4" height="3.4" rx="0.9" fill="#4A98FF" />
     </svg>
   );
 }

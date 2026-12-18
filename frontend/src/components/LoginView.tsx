@@ -69,12 +69,7 @@ export function LoginView({ notice, onDismissNotice, onAuthenticated }: LoginVie
       <header className="border-b border-outline-variant bg-surface-container-lowest">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
           <div className="flex items-center gap-2.5">
-            <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0B1221] shadow-card ring-1 ring-primary/15"
-              aria-hidden="true"
-            >
-              <MatrixGridIcon className="h-7 w-7" />
-            </div>
+            <MatrixGridIcon className="h-8 w-8 shrink-0" />
             <div className="flex flex-col">
               <span className="font-title text-title-md leading-tight text-primary">
                 Factorización QR

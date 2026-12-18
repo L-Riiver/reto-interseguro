@@ -200,12 +200,7 @@ function AppShell() {
       <header className="sticky top-0 z-30 shrink-0 border-b border-outline-variant bg-surface-container-lowest/95 shadow-card backdrop-blur-sm">
         <div className="mx-auto flex min-h-14 max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-1.5 sm:px-5">
           <div className="flex items-center gap-2.5">
-            <div
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0B1221] shadow-card ring-1 ring-primary/15"
-              aria-hidden="true"
-            >
-              <MatrixGridIcon className="h-6 w-6" />
-            </div>
+            <MatrixGridIcon className="h-7 w-7 shrink-0" />
             <div className="flex items-baseline gap-2">
               <h1 className="font-headline text-title-md leading-tight text-primary sm:text-headline-md">
                 Factorización QR
